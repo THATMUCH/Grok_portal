@@ -12,8 +12,13 @@ android {
         minSdk = 29
         // Meta's "portal" skill recommends 29, the version of the Portal 10".
         targetSdk = 29
-        versionCode = 32
+        // Raise it for each release: it is how the app knows a newer one. See tools/release.sh.
+        versionCode = 34
         versionName = "1.0.0"
+        // Where the app looks for its updates. A fork builds with -PupdateRepository=owner/name.
+        val updates = providers.gradleProperty("updateRepository").getOrElse("ThatMuch/Muse_portal")
+        require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(updates)) { "updateRepository: owner/name" }
+        buildConfigField("String", "UPDATE_REPOSITORY", "\"$updates\"")
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -26,6 +31,10 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

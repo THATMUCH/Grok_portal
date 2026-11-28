@@ -69,6 +69,7 @@ messages and suggestions, and a plain blue orb where your Muse's avatar appears.
 | Philips Hue: switching and dimming on screen and by Muse | New: unit tests only |
 | A wake phrase of your own, in French | Tried on a real device |
 | What is said written on screen during video calls | New: unit tests only |
+| Updating from a GitHub release | New: unit tests only |
 | Tiles during calls | Tried on a real device; they follow the answer by about 15 s |
 | A wake phrase in another language | Never tried |
 | Web page hand-off, send to phone, alarms, voice requests other than volume and lights | New: unit tests only |
@@ -116,6 +117,29 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell monkey -p com.portalmuse.gadget -c android.intent.category.LAUNCHER 1
 ```
 
+## Updating without a cable
+
+**Update the app** in the maintenance menu looks at the latest
+[release](https://github.com/ThatMuch/Muse_portal/releases) of the repository, downloads it and asks the Portal
+to install it. The first time, you allow Portal Muse to install apps; the Portal asks you to confirm every
+update. Nothing is checked or installed on its own.
+
+An update is only accepted if it is signed with the same key as the installed app:
+
+- **You installed a published release:** its updates work.
+- **You built the app yourself:** publish your own releases from your fork, and build with
+  `-PupdateRepository=you/your-fork`.
+
+To publish a release, raise `versionCode` in `app/build.gradle.kts`, commit, push, then:
+
+```bash
+./tools/release.sh
+```
+
+It builds from the last commit only, shows what it made and asks before publishing. The signing key is
+`~/.android/debug.keystore`: back it up and never publish it. Without it you cannot update your install; with it,
+someone else could sign an update for it.
+
 ## First run
 
 Open the **maintenance menu** by holding the bottom left corner for 2 seconds.
@@ -135,8 +159,8 @@ Open the **maintenance menu** by holding the bottom left corner for 2 seconds.
 ## Using it
 
 The home screen has your quick actions, a **More** button (feed, messages, photo, apps) and the call
-button. The menu has seven sections: voice and calls, what Muse may do, screen, Philips Hue lights,
-Muse connection, information, and quit.
+button. The menu has eight sections: voice and calls, what Muse may do, screen, Philips Hue lights,
+Muse connection, update, information, and quit.
 
 For the lights, choose **Philips Hue lights > Pair the Hue bridge**, then press the round button on the
 bridge. A **Lights** tile then appears under **More**.
@@ -242,6 +266,8 @@ adb logcat -s PortalMuse PortalMuseBle
   addresses.
 - Pages and apps written by the Muse run in a WebView without network access. Pictures from the web
   must be `https` from public addresses; loading one reveals your home IP address to its host.
+- Updates come from the releases of one repository, fixed when the app is built, over https, on request. The
+  file must be this app, newer and signed with the same key, and the person confirms the installation.
 - The Hue bridge is only reached at a home network address, over HTTPS. A bridge signs its own
   certificate: the one seen while you press its button is remembered and any other is refused. The
   bridge key is encrypted like the tokens. With the permission on, your Muse sees your room names.
@@ -259,7 +285,7 @@ adb logcat -s PortalMuse PortalMuseBle
 ## License
 
 [Apache License 2.0](LICENSE). Parts are ported or copied from the muse-gadget-sdk; see
-[NOTICE](NOTICE). The wake word model has its own data credits in
+[NOTICE](NOTICE) and [third party notices](THIRD_PARTY_NOTICES.md). The wake word model has its own data credits in
 [`ATTRIBUTION.md`](app/src/main/cpp/muse_wakeword/models/ATTRIBUTION.md).
 
 "Meta", "Portal" and "Muse" are trademarks of their owner, as are "Philips" and "Hue" of theirs.

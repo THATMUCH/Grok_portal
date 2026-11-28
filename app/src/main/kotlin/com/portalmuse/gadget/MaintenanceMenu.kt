@@ -79,7 +79,7 @@ class MaintenanceMenu(
 
     private fun yes(value: Boolean) = if (value) tr("yes", "oui") else tr("no", "non")
 
-    /** Seven sections; each setting shows its state, and a touch changes it. */
+    /** Eight sections; each setting shows its state, and a touch changes it. */
     fun show() = list(
         "Maintenance",
         listOf(
@@ -88,6 +88,7 @@ class MaintenanceMenu(
             Entry(tr("Screen", "Écran"), ::screenMenu),
             Entry(tr("Philips Hue lights", "Lumières Philips Hue"), ::lightsMenu),
             Entry(tr("Muse connection", "Connexion à Muse"), ::connectionMenu),
+            Entry(tr("Update the app", "Mettre à jour l'application"), ::checkUpdate),
             Entry(tr("Information", "Informations"), ::showInfo),
             Entry(tr("Leave the kiosk", "Quitter le kiosque")) { activity.finishAndRemoveTask() },
         ),
@@ -261,6 +262,34 @@ class MaintenanceMenu(
             }
         },
     )
+
+    private fun checkUpdate() {
+        toast(tr("Looking for a new version…", "Recherche d'une nouvelle version…"))
+        Updater.check(activity) { release, message ->
+            if (activity.isFinishing) return@check
+            if (release == null) {
+                toast(message)
+                return@check
+            }
+            confirm(
+                tr("Update the app?", "Mettre à jour l'application ?"),
+                message + tr(
+                    "\n\nIt comes from the project's releases on GitHub. The Portal then asks you to confirm.",
+                    "\n\nElle vient des versions publiées du projet sur GitHub. Le Portal vous demande ensuite de confirmer.",
+                ),
+                tr("Update", "Mettre à jour"),
+            ) {
+                if (Updater.allowed(activity)) {
+                    Updater.install(activity, release)
+                } else {
+                    toast(tr(
+                        "Allow Portal Muse to install, come back, then ask for the update again.",
+                        "Autorisez Portal Muse à installer, revenez, puis redemandez la mise à jour.",
+                    ))
+                }
+            }
+        }
+    }
 
     private fun lightsMenu(): Unit = list(
         tr("Philips Hue lights", "Lumières Philips Hue"),
@@ -729,7 +758,10 @@ class MaintenanceMenu(
             tr("yes (${it.nodeId}), tokens checked on $date", "oui (${it.nodeId}), jetons vérifiés le $date")
         } ?: tr("no", "non")
         val lines = listOf(
-            tr("Version: $version", "Version : $version"),
+            tr(
+                "Version: $version (build ${Updater.installedBuild(activity)})",
+                "Version : $version (numéro ${Updater.installedBuild(activity)})",
+            ),
             tr(
                 "Bluetooth pairing name: ${settings.identity().bleName}",
                 "Nom Bluetooth d'appairage : ${settings.identity().bleName}",
