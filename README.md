@@ -1,7 +1,8 @@
 # Portal Muse
 
 Turn a **Meta Portal 10"** into a [Muse](https://gadgets.muse.ai) gadget and a quiet home screen:
-voice and video calls with your Muse, "Hey Muse" hands free, and a screen your Muse can use.
+voice and video calls with your Muse, hands free with "Hey Muse" or a phrase of your own, and a screen your
+Muse can use.
 
 > **Unofficial project.** Not made, endorsed or supported by Meta. It is a Kotlin port of parts of the
 > [muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk), and it can break whenever
@@ -32,7 +33,8 @@ messages and suggestions, and a plain blue orb where your Muse's avatar appears.
 - **Home screen**: clock, date, weather (Open-Meteo), your Muse's animated avatar, up to four quick
   actions, running timers. It can also show a dashboard of your choice (any `http` or `https` URL).
 - **Calls**: one button, with Muse's live video or voice only. "Hey Muse" wakes it, and you can say
-  your question in one breath. The call ends by itself after a silence, or after a goodbye.
+  your question in one breath. What you say is written on screen, in video too. The call ends by itself after
+  a silence, or after a goodbye.
 - **Written conversation**: replies on screen and read aloud, answers by voice or keyboard, photos
   you choose to send.
 - **A screen your Muse can use**: pictures and pages, banners, approve / reject questions, an idle
@@ -42,7 +44,12 @@ messages and suggestions, and a plain blue orb where your Muse's avatar appears.
   suggestions from the feed. This can be turned off.
 - **One companion with your phone and computer**: ask your Muse, from anywhere, to leave a note or open
   a web page on the Portal; send what is shown back to your phone with one touch.
+- **Tiles during calls**: after each answer, your Muse is asked to show its facts (a forecast, times,
+  figures) as large tiles beside it. This sends one message per answer, with the question and the answer, in a
+  conversation of its own; it can be turned off under **Voice and calls**. The tiles leave when the call ends.
 - **Wake-up alarms and radio**: alarms ring with a station or beeps; a fixed list of public streams.
+- **Philips Hue lights** (once you pair your bridge): switch and dim rooms on screen, by voice during a
+  call, or by asking your Muse.
 - **Bluetooth LE** (off by default): your Muse can reach nearby devices, each one approved on screen.
 
 ### Status
@@ -56,7 +63,15 @@ messages and suggestions, and a plain blue orb where your Muse's avatar appears.
 | Banners, questions, small apps, timers by voice, feed update | Tried with a real Muse, after teaching it the screen |
 | Volume by voice | Tried on a real device |
 | Automatic updates, cards on the home and idle screens, radio | Tried on a real device |
-| Web page hand-off, send to phone, alarms, voice requests other than volume | New: unit tests only |
+| Avatar read from the Gadget API | Tried on a real device |
+| Philips Hue: finding and pairing the bridge, listing rooms | Tried on a real device |
+| Philips Hue: switching by voice during a call | Tried on a real device |
+| Philips Hue: switching and dimming on screen and by Muse | New: unit tests only |
+| A wake phrase of your own, in French | Tried on a real device |
+| What is said written on screen during video calls | New: unit tests only |
+| Tiles during calls | Tried on a real device; they follow the answer by about 15 s |
+| A wake phrase in another language | Never tried |
+| Web page hand-off, send to phone, alarms, voice requests other than volume and lights | New: unit tests only |
 | Bluetooth, side chat | Unit tests only |
 | Token rotation | Unit tests only |
 | Other Portal models | Unknown |
@@ -120,8 +135,11 @@ Open the **maintenance menu** by holding the bottom left corner for 2 seconds.
 ## Using it
 
 The home screen has your quick actions, a **More** button (feed, messages, photo, apps) and the call
-button. The menu has six sections: voice and calls, what Muse may do, screen, Muse connection,
-information, and quit.
+button. The menu has seven sections: voice and calls, what Muse may do, screen, Philips Hue lights,
+Muse connection, information, and quit.
+
+For the lights, choose **Philips Hue lights > Pair the Hue bridge**, then press the round button on the
+bridge. A **Lights** tile then appears under **More**.
 
 ### Commands your Muse gets
 
@@ -133,12 +151,39 @@ information, and quit.
 | `display.notify`, `display.ask` | Banner; approve / reject buttons | screen |
 | `home.set_cards`, `display.open_url` | Cards (home and idle screen); a public https web page | screen |
 | `alarm.*`, `radio.*` | Wake-up alarms; radio from a fixed list | always |
+| `display.tiles` | Up to six large tiles, beside Muse during a call | screen |
+| `lights.list`, `lights.set` | Hue rooms: on, off, brightness | once a bridge is paired; can be refused |
 | `display.night_mode`, `home.set_shortcuts`, `frame.set_photos` | Night, quick actions, photo frame | screen |
 | `feed.set`, `apps.*` | Feed page; small touch apps | screen |
 | `camera.capture` | One photo, only after two taps on screen | off by default |
 | `ble.*` | Bluetooth LE; each new device approved on screen | off by default |
 
 The guide your Muse reads is [`app/src/main/assets/guide.md`](app/src/main/assets/guide.md).
+
+## Your own wake phrase
+
+"Hey Muse" is a model trained for those two words only. To wake the device with other words, add a small
+speech model before building. Nothing is trained: you type your phrase on the device.
+
+```bash
+./tools/prepare-wake-phrase.sh
+```
+
+Build and install as above, then choose **Voice and calls > Wake words > A phrase of your choice** and type
+two to four words.
+
+- The default is the French [Vosk](https://alphacephei.com/vosk/models) model (Apache 2.0, a 40 MB
+  download; the app grows from about 21 to 63 MB). Pass another model name and its checksum for another
+  language, for example `./tools/prepare-wake-phrase.sh vosk-model-small-en-us-0.15 <sha256>`. Only French
+  has been tried.
+- The words must be known to the model, and the app tells you when one is not: write a name with words that
+  sound like it.
+- It recognizes speech on the device, so it uses more power than "Hey Muse" (about a tenth of one processor
+  core on the Portal) and about 70 MB more storage once unpacked.
+- Measured on the Portal with synthetic French voices and the phrase used for the trial: 46 of 51 phrases
+  heard, about half a second after the last word. No false wake in four minutes of ordinary speech, but 11 in
+  three minutes of sentences written to sound like the phrase. Long and unusual phrases do better. Real rooms
+  and televisions have not been measured.
 
 ## How it works
 
@@ -161,6 +206,9 @@ tools/  Dependency download, token entry.
   background of the video is blacked out on the device.
 - **"Hey Muse"** runs on the device. Audio leaves it only after the word is heard. The model is
   English; the SDK measured about 74 % detections and 0.4 false wakes per hour on synthetic voices.
+- **A phrase of your own** is spotted by Vosk, also on the device: the recognizer may only answer your phrase,
+  frequent words or "something else", and a first guess is checked half a second later. What follows the
+  phrase goes to the call.
 - **Feed**: a gadget has no access to the app's feed, so the Muse sends it with `feed.set`. Opening an
   empty feed, or one older than 3 hours, asks for it again (a message in your conversation, at most
   every 30 minutes).
@@ -170,8 +218,8 @@ tools/  Dependency download, token entry.
   gadget protocol has no way to answer them.
 - **Night mode** only turns the light off; the device stays online and listening.
 - **Handled by voice on the device**: during a call, a short sentence such as "turn it up", "stop the
-  timer", "play the radio", "night mode" or "stop the alarm" is carried out by the Portal itself, which
-  beeps and hangs up: a Muse does not always call the matching command.
+  timer", "play the radio", "turn off the kitchen lights" (in French also "allume le salon"), "night mode" or "stop the alarm" is carried
+  out by the Portal itself, which beeps and hangs up: a Muse does not always call the matching command.
 
 Logs, which never contain message contents or tokens:
 
@@ -194,6 +242,9 @@ adb logcat -s PortalMuse PortalMuseBle
   addresses.
 - Pages and apps written by the Muse run in a WebView without network access. Pictures from the web
   must be `https` from public addresses; loading one reveals your home IP address to its host.
+- The Hue bridge is only reached at a home network address, over HTTPS. A bridge signs its own
+  certificate: the one seen while you press its button is remembered and any other is refused. The
+  bridge key is encrypted like the tokens. With the permission on, your Muse sees your room names.
 - Cleartext HTTP is allowed for a local dashboard.
 - Found a security problem? Please do not open a public issue. Report it privately from the
   repository's **Security** tab ([report a vulnerability](https://github.com/ThatMuch/Muse_portal/security/advisories/new)).
@@ -211,4 +262,4 @@ adb logcat -s PortalMuse PortalMuseBle
 [NOTICE](NOTICE). The wake word model has its own data credits in
 [`ATTRIBUTION.md`](app/src/main/cpp/muse_wakeword/models/ATTRIBUTION.md).
 
-"Meta", "Portal" and "Muse" are trademarks of their owner.
+"Meta", "Portal" and "Muse" are trademarks of their owner, as are "Philips" and "Hue" of theirs.

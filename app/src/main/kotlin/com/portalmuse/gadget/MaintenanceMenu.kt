@@ -1,5 +1,7 @@
 package com.portalmuse.gadget
 
+import java.io.IOException
+import com.portalmuse.core.WakePhrase
 import com.portalmuse.core.tr
 import android.Manifest
 import android.app.Activity
@@ -43,7 +45,8 @@ private val TEACH_SCREEN = tr(
         "Portal does it by itself and hangs up: you have nothing to do. Without waiting for me to ask, show on " +
         "the Portal what deserves my attention: home.set_cards for important appointments and reminders (also " +
         "when I ask from my phone or computer), display.open_url to continue a page, alarm.set to wake me, " +
-        "radio.play for the radio.",
+        "radio.play for the radio, lights.set for the lights if you have it. In calls, show the facts you say " +
+        "with display.tiles.",
     "Retiens ceci : le gadget Portal Muse est un écran tactile de 10 pouces " +
         "posé chez moi. Ses appels te sont annoncés comme venant d'un accessoire portable, mais il a un grand écran. " +
         "Quand je te parle depuis lui ou que je dis « sur le Portal », utilise ses commandes plutôt que mon " +
@@ -53,7 +56,8 @@ private val TEACH_SCREEN = tr(
         "lui-même puis raccroche : tu n'as rien à faire. Sans attendre que je le demande, affiche sur le Portal " +
         "ce qui mérite mon attention : home.set_cards pour mes rendez-vous importants et rappels (aussi quand " +
         "je te le demande depuis mon téléphone ou mon ordinateur), display.open_url pour poursuivre une page, " +
-        "alarm.set pour me réveiller, radio.play pour la radio.",
+        "alarm.set pour me réveiller, radio.play pour la radio, lights.set pour les lumières si tu l'as. " +
+        "En appel, montre les informations que tu dis avec display.tiles.",
 )
 
 /** The kiosk's maintenance menu. [reload] reloads the dashboard. */
@@ -75,13 +79,14 @@ class MaintenanceMenu(
 
     private fun yes(value: Boolean) = if (value) tr("yes", "oui") else tr("no", "non")
 
-    /** Six sections; each setting shows its state, and a touch changes it. */
+    /** Seven sections; each setting shows its state, and a touch changes it. */
     fun show() = list(
         "Maintenance",
         listOf(
             Entry(tr("Voice and calls", "Voix et appels"), ::voiceMenu),
             Entry(tr("What Muse may do", "Ce que Muse peut faire"), ::rightsMenu),
             Entry(tr("Screen", "Écran"), ::screenMenu),
+            Entry(tr("Philips Hue lights", "Lumières Philips Hue"), ::lightsMenu),
             Entry(tr("Muse connection", "Connexion à Muse"), ::connectionMenu),
             Entry(tr("Information", "Informations"), ::showInfo),
             Entry(tr("Leave the kiosk", "Quitter le kiosque")) { activity.finishAndRemoveTask() },
@@ -103,13 +108,17 @@ class MaintenanceMenu(
         buildList {
             add(
                 Entry(tr(
-                    "“Hey Muse”: ${if (settings.wakeWord) "on" else "off"}",
-                    "« Hey Muse » : ${if (settings.wakeWord) "activé" else "désactivé"}",
+                    "“${settings.wakeName}”: ${if (settings.wakeWord) "on" else "off"}",
+                    "« ${settings.wakeName} » : ${if (settings.wakeWord) "activé" else "désactivé"}",
                 )) {
                     if (settings.wakeWord) setWakeWord(false) else enableWakeWord()
                 },
             )
-            if (settings.wakeWord) {
+            if (settings.wakeWord && PhraseWake.available(activity)) {
+                add(Entry(tr("Wake words: ${settings.wakeName}", "Mot de réveil : ${settings.wakeName}"), ::chooseWake))
+            }
+            // The sensitivity setting belongs to the "Hey Muse" detector.
+            if (settings.wakeWord && settings.wakePhrase == null) {
                 add(Entry(tr(
                     "Sensitivity: ${SENSITIVITIES[settings.wakeSensitivity].first}",
                     "Sensibilité : ${SENSITIVITIES[settings.wakeSensitivity].first}",
@@ -121,6 +130,15 @@ class MaintenanceMenu(
                     "Appels : ${if (settings.videoCalls) "avec la vidéo de Muse" else "voix seule"}",
                 )) {
                     settings.videoCalls = !settings.videoCalls
+                    voiceMenu()
+                },
+            )
+            if (settings.screenAllowed) add(
+                Entry(tr(
+                    "Tiles after each answer in a call: ${yes(settings.callTiles)}",
+                    "Tuiles après chaque réponse en appel : ${yes(settings.callTiles)}",
+                )) {
+                    settings.callTiles = !settings.callTiles
                     voiceMenu()
                 },
             )
@@ -243,6 +261,57 @@ class MaintenanceMenu(
             }
         },
     )
+
+    private fun lightsMenu(): Unit = list(
+        tr("Philips Hue lights", "Lumières Philips Hue"),
+        buildList {
+            if (HueCenter.paired(activity)) {
+                add(Entry(tr(
+                    "Muse may switch the lights: ${yes(settings.lightsForMuse)}",
+                    "Muse peut commander les lumières : ${yes(settings.lightsForMuse)}",
+                )) {
+                    settings.lightsForMuse = !settings.lightsForMuse
+                    service(GadgetService.ACTION_PAIRING_CHANGED)
+                    lightsMenu()
+                })
+                add(Entry(tr("Forget the Hue bridge", "Oublier le pont Hue"), ::forgetBridge))
+            } else {
+                add(Entry(tr("Pair the Hue bridge", "Associer le pont Hue"), ::pairBridge))
+            }
+        },
+    )
+
+    private fun pairBridge() = confirm(
+        tr("Pair the Hue bridge?", "Associer le pont Hue ?"),
+        tr(
+            "Touch “Pair”, then press the round button on the bridge within 45 seconds.\n\nThe lights can then " +
+                "be driven from this screen, by voice, and by Muse, which sees the names of your rooms. You can " +
+                "refuse Muse in this menu.",
+            "Touchez « Associer », puis appuyez dans les 45 secondes sur le bouton rond du pont.\n\nLes lumières " +
+                "se commandent alors sur cet écran, à la voix et par Muse, qui voit le nom de vos pièces. Vous " +
+                "pouvez le refuser à Muse dans ce menu.",
+        ),
+        tr("Pair", "Associer"),
+    ) {
+        toast(tr("Now press the button on the bridge.", "Appuyez maintenant sur le bouton du pont."))
+        HueCenter.pair(activity) { ok, message ->
+            toast(message)
+            // The session reopens to declare the lights commands.
+            if (ok) service(GadgetService.ACTION_PAIRING_CHANGED)
+        }
+    }
+
+    private fun forgetBridge() = confirm(
+        tr("Forget the Hue bridge?", "Oublier le pont Hue ?"),
+        tr(
+            "The Portal erases its key. You can also remove it in the Hue app.",
+            "Le Portal efface sa clé. Vous pouvez aussi la retirer dans l'application Hue.",
+        ),
+        tr("Forget", "Oublier"),
+    ) {
+        HueCenter.forget(activity)
+        service(GadgetService.ACTION_PAIRING_CHANGED)
+    }
 
     private fun connectionMenu(): Unit = list(
         tr("Muse connection", "Connexion à Muse"),
@@ -480,8 +549,66 @@ class MaintenanceMenu(
         onWakeWordChanged()
     }
 
+    private fun chooseWake() = list(
+        tr("Wake words", "Mot de réveil"),
+        listOf(
+            Entry(tr("“Hey Muse” (English)", "« Hey Muse » (anglais)")) { useWake(null) },
+            Entry(tr("A phrase of your choice…", "Une phrase de votre choix…"), ::editWakePhrase),
+        ),
+    )
+
+    private fun editWakePhrase() {
+        val name = settings.museName?.lowercase() ?: "muse"
+        val builder = dialog()
+        // The dialog's own context: dark text on its white background.
+        val input = EditText(builder.context).apply {
+            setText(settings.wakePhrase ?: WakePhrase.clean("dis $name") ?: "dis muse")
+            setSingleLine()
+        }
+        builder
+            .setTitle(tr("Your wake phrase", "Votre phrase de réveil"))
+            .setMessage(tr(
+                "Two to four words in the language of the speech model (French unless you built another). Longer " +
+                    "and less common phrases wake by mistake less often.",
+                "Deux à quatre mots dans la langue du modèle vocal (le français, sauf si vous en avez installé un " +
+                    "autre). Une phrase longue et peu courante se déclenche moins souvent par erreur.",
+            ))
+            .setView(input)
+            .setPositiveButton(tr("Use", "Utiliser")) { _, _ -> checkWakePhrase(input.text.toString()) }
+            .setNegativeButton(tr("Cancel", "Annuler"), null)
+            .show()
+    }
+
+    private fun checkWakePhrase(typed: String) {
+        val phrase = WakePhrase.clean(typed)
+            ?: return toast(tr("Two to four words, letters only.", "Deux à quatre mots, sans chiffres."))
+        thread(name = "wake-phrase") {
+            val unknown = try {
+                PhraseWake.unknownWords(activity.applicationContext, phrase)
+            } catch (e: IOException) {
+                null
+            }
+            activity.runOnUiThread {
+                when {
+                    unknown == null -> toast(tr("The speech model is unreadable.", "Le modèle vocal est illisible."))
+                    unknown.isNotEmpty() -> toast(tr(
+                        "Unknown to the model: ${unknown.joinToString()}. Write it with words that sound alike.",
+                        "Mots inconnus du modèle : ${unknown.joinToString()}. Écrivez-les avec des mots qui sonnent pareil.",
+                    ))
+                    else -> useWake(phrase)
+                }
+            }
+        }
+    }
+
+    private fun useWake(phrase: String?) {
+        settings.wakePhrase = phrase
+        onWakeWordChanged()
+        toast(tr("Say “${settings.wakeName}”.", "Dites « ${settings.wakeName} »."))
+    }
+
     private fun enableWakeWord() = confirm(
-        tr("Enable “Hey Muse”?", "Activer « Hey Muse » ?"),
+        tr("Enable “${settings.wakeName}”?", "Activer « ${settings.wakeName} » ?"),
         tr(
             "While this screen is shown, the microphone listens for the words on the Portal, without " +
                 "sending anything. When it hears them, a call opens and sound goes to Muse. It closes after 20 " +
@@ -622,8 +749,8 @@ class MaintenanceMenu(
                 "Bluetooth pour Muse : ${if (settings.bluetoothAllowed) "autorisé" else "interdit"}",
             ),
             tr(
-                "Hey Muse: ${if (settings.wakeWord) "on" else "off"}",
-                "Hey Muse : ${if (settings.wakeWord) "activé" else "désactivé"}",
+                "${settings.wakeName}: ${if (settings.wakeWord) "on" else "off"}",
+                "${settings.wakeName} : ${if (settings.wakeWord) "activé" else "désactivé"}",
             ),
             tr(
                 "SDK token: ${SdkToken.fingerprint(secrets.sdkToken)}",

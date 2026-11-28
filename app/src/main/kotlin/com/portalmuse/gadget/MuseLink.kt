@@ -1,5 +1,6 @@
 package com.portalmuse.gadget
 
+import com.portalmuse.core.TileCommands
 import com.portalmuse.core.RadioCommands
 import com.portalmuse.core.HandoffCommands
 import com.portalmuse.core.CardCommands
@@ -29,6 +30,7 @@ import com.portalmuse.core.DeviceDescription
 import com.portalmuse.core.DisplayCommands
 import com.portalmuse.core.FeedCommands
 import com.portalmuse.core.HomeCommands
+import com.portalmuse.core.LightsCommands
 import com.portalmuse.core.LinkSession
 import com.portalmuse.core.MuseChat
 import com.portalmuse.core.MuseConnection
@@ -135,6 +137,7 @@ class MuseLink(context: Context, private val onStatus: (String) -> Unit, private
                     AssistantCommands(screen) { Clock.minuteOfDay() to System.currentTimeMillis() },
                     CardCommands(screen),
                     HandoffCommands(screen),
+                    TileCommands(screen),
                 )
             } else {
                 emptyArray()
@@ -152,7 +155,12 @@ class MuseLink(context: Context, private val onStatus: (String) -> Unit, private
             val camera = if (settings.cameraAllowed && settings.screenAllowed) listOf(CameraCommands(screen)) else emptyList()
             val apps = if (settings.screenAllowed) listOf(AppCommands(screen), FeedCommands(screen)) else emptyList()
             val home = listOf(HomeCommands(screen), AlarmCommands(screen), RadioCommands(screen))
-            val extra = (home + apps + bluetooth + camera).toTypedArray()
+            val lights = if (settings.lightsForMuse && HueCenter.paired(context)) {
+                listOf(LightsCommands(HueCenter.host(context)))
+            } else {
+                emptyList()
+            }
+            val extra = (home + lights + apps + bluetooth + camera).toTypedArray()
             val commands = DeviceCommands({ health(version) }, guide, *onScreen, *extra, capabilities = board())
             lateinit var session: LinkSession
             session = LinkSession(

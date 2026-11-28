@@ -1,5 +1,6 @@
 package com.portalmuse.gadget
 
+import com.portalmuse.core.TileSet
 import com.portalmuse.core.Stations
 import android.app.AlertDialog
 import com.portalmuse.core.tr
@@ -76,6 +77,9 @@ class KioskActivity : Activity(), ScreenPresenter {
     private lateinit var hub: HubPanel
     private lateinit var alarm: TimerPanel
     private lateinit var wakeUp: AlarmPanel
+    private lateinit var lights: LightsPanel
+    private lateinit var tiles: TilesPanel
+    private var calling = false
     private lateinit var page: WebPanel
     private lateinit var notices: Notices
     private var keyboardShown = false
@@ -156,6 +160,8 @@ class KioskActivity : Activity(), ScreenPresenter {
             panelsChanged()
         }
         alarm = TimerPanel(this, root) { panelsChanged() }
+        lights = LightsPanel(this, root) { panelsChanged() }
+        tiles = TilesPanel(this, root) { panelsChanged() }
         wakeUp = AlarmPanel(this, root) { panelsChanged() }
         notices = Notices(this, root) { refreshAmbience() }
         root.addView(pairingBanner)
@@ -212,6 +218,7 @@ class KioskActivity : Activity(), ScreenPresenter {
         hub.close()
         apps.close()
         feed.close()
+        lights.close()
         questions.cancel()
         photos.cancel()
         notices.clear()
@@ -282,7 +289,13 @@ class KioskActivity : Activity(), ScreenPresenter {
             !PairingStatus.open && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             SecretStore(this).pairing != null
         if (wanted && listener == null) {
-            listener = WakeListener(settings.wakeSensitivity, ::woken, ::listeningFailed).also { it.start() }
+            val phrase = settings.wakePhrase?.takeIf { PhraseWake.available(this) }
+            val sensitivity = settings.wakeSensitivity
+            val detector: () -> WakeDetector? =
+                if (phrase == null) ({ WakeWordEngine.create(sensitivity) })
+                else ({ PhraseWake.detector(applicationContext, phrase) })
+            val name = if (phrase == null) "Hey Muse" else settings.wakeName
+            listener = WakeListener(detector, name, ::woken, ::listeningFailed).also { it.start() }
         } else if (!wanted) {
             listener?.stop()
             listener = null
@@ -294,12 +307,24 @@ class KioskActivity : Activity(), ScreenPresenter {
     private fun showListening() {
         val listening = listener != null
         val home = web.url == Settings.WELCOME_URL
-        if (home) web.evaluateJavascript("window.setListening && window.setListening($listening)", null)
+        val say = tr("Say “${settings.wakeName}”", "Dites « ${settings.wakeName} »")
+        wakeHint.text = say
+        if (home) {
+            web.evaluateJavascript(
+                "window.setListening && window.setListening($listening, ${JSONObject.quote(say)})", null,
+            )
+        }
         wakeHint.visibility = if (listening && !home) View.VISIBLE else View.GONE
     }
 
     private fun panelsChanged() {
         if (!::notices.isInitialized) return
+        // A call starts with a clear screen, and its tiles leave with it.
+        val changed = phone.isOpen != calling
+        calling = phone.isOpen
+        if (changed) tiles.close()
+        tiles.overCall = phone.isOpen
+        phone.tilesShown = tiles.isOpen && phone.isOpen
         shown.bottomRoom = conversation.isOpen || phone.isOpen
         apps.bottomRoom = conversation.isOpen || phone.isOpen
         page.bottomRoom = conversation.isOpen || phone.isOpen
@@ -312,7 +337,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     /** A panel asks for attention: no photo frame and no dimming. */
     private fun busy() =
         phone.isOpen || conversation.isOpen || shown.isOpen || questions.isOpen || photos.isOpen || apps.isOpen ||
-            feed.isOpen || hub.isOpen || alarm.isOpen || wakeUp.isOpen || page.isOpen || PairingStatus.open
+            feed.isOpen || hub.isOpen || alarm.isOpen || wakeUp.isOpen || page.isOpen || lights.isOpen || tiles.isOpen || PairingStatus.open
 
     /** Applies night mode and opens or closes the photo frame, depending on the time and inactivity. */
     private fun refreshAmbience() {
@@ -444,6 +469,12 @@ class KioskActivity : Activity(), ScreenPresenter {
             .show()
     }
 
+    override fun showTiles(set: TileSet) {
+        photoFrame.close()
+        tiles.overCall = phone.isOpen
+        tiles.show(set)
+    }
+
     override fun openUrl(url: String, title: String?) {
         photoFrame.close()
         page.bottomRoom = conversation.isOpen || phone.isOpen
@@ -459,6 +490,9 @@ class KioskActivity : Activity(), ScreenPresenter {
             }
             if (settings.cameraAllowed) add(HubPanel.Tile(R.drawable.ic_camera, "Photo", ::look))
             add(HubPanel.Tile(R.drawable.ic_radio, "Radio", ::chooseRadio))
+            if (HueCenter.paired(this@KioskActivity)) {
+                add(HubPanel.Tile(R.drawable.ic_light, tr("Lights", "Lumières")) { lights.open() })
+            }
             if (settings.screenAllowed && AppStore.list(this@KioskActivity).isNotEmpty()) {
                 add(HubPanel.Tile(R.drawable.ic_apps, tr("Apps", "Applications")) { apps.showList() })
             }
@@ -621,6 +655,7 @@ class KioskActivity : Activity(), ScreenPresenter {
         hub.close()
         apps.close()
         feed.close()
+        lights.close()
         phone.open(mic)
     }
 
@@ -628,8 +663,8 @@ class KioskActivity : Activity(), ScreenPresenter {
         listener = null
         showListening()
         Toast.makeText(this, tr(
-            "“Hey Muse” unavailable: $reason.",
-            "« Hey Muse » indisponible : $reason.",
+            "“${settings.wakeName}” unavailable: $reason.",
+            "« ${settings.wakeName} » indisponible : $reason.",
         ), Toast.LENGTH_LONG).show()
     }
 
@@ -643,6 +678,8 @@ class KioskActivity : Activity(), ScreenPresenter {
             page.isOpen -> if (!page.back()) page.close()
             feed.isOpen -> feed.close()
             hub.isOpen -> hub.close()
+            lights.isOpen -> lights.close()
+            tiles.isOpen -> tiles.close()
             photoFrame.isOpen -> photoFrame.close()
             shown.isOpen -> shown.close()
             phone.isOpen -> phone.close()

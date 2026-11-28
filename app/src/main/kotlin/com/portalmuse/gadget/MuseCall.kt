@@ -64,11 +64,18 @@ class MuseCall(
         videoCall?.hangUp()
     }
 
+    /** Something is coming on screen, or has just appeared: do not hang up on it. */
+    fun keepOpen() {
+        videoCall?.postponeIdle()
+    }
+
     fun interrupt() {
         thread(name = "call-interrupt") { call?.interrupt() }
     }
 
     fun start() {
+        // The room names, in case a light is asked for aloud.
+        HueCenter.warm(context)
         thread(name = "muse-call") {
             val outcome = try {
                 run()
@@ -121,7 +128,7 @@ class MuseCall(
                     session, pairing.nodeId, audio,
                     idleTimeoutMillis = IDLE_HANG_UP_MS,
                     firstTurnTimeoutMillis = WAKE_FIRST_TURN_MS.takeIf { wakeMic != null },
-                    onEvent = ::event, log = log,
+                    onEvent = ::event, log = log, rooms = HueCenter::roomNames,
                 )
                 call = voice
                 if (cancelled) voice.hangUp()
@@ -142,7 +149,7 @@ class MuseCall(
             val created = VideoCall(
                 link, nodeId, audio, onVideo = screen::push, onEvent = ::event,
                 firstTurnTimeoutMillis = WAKE_VIDEO_FIRST_MS.takeIf { wakeMic != null }, log = log,
-                museName = Settings(context).museName,
+                museName = Settings(context).museName, rooms = HueCenter::roomNames,
             )
             videoCall = created
             screen.onNeedKeyframe = created::requestKeyframe

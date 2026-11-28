@@ -18,12 +18,15 @@ import com.portalmuse.core.CallEnd
 import com.portalmuse.core.CallEvent
 import com.portalmuse.core.CallFailure
 import com.portalmuse.core.CallResult
+import com.portalmuse.core.TileExchange
 
 private const val MICROPHONE_REQUEST = 8
 /** Time to read why the call ended, before going back to the home screen. */
 private const val AFTER_END_MS = 3_000L
 private const val AFTER_FAILURE_MS = 12_000L
 private const val SHOWN_LINES = 12
+private const val CAPTIONS_TOP_DP = 150
+private const val CAPTIONS_UNDER_TILES_DP = 500
 
 /** The call screen: state, duration, what Muse says, "Interrupt" and "Hang up". */
 class CallPanel(
@@ -47,6 +50,7 @@ class CallPanel(
     private val lines = LinkedHashMap<String, Line>()
     private var museTurns = 0
     private var museOpen: String? = null
+    private var exchange = TileExchange()
     private val autoClose = Runnable { close() }
     private val tick = object : Runnable {
         override fun run() {
@@ -82,6 +86,13 @@ class CallPanel(
         setOnClickListener { close() }
     }
 
+    /** In video, the latest lines of the conversation, beside Muse's picture. */
+    private val captions = Ui.label(activity, 26f).apply { setLineSpacing(0f, 1.2f) }
+    private val captionScroll = ScrollView(activity).apply {
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(Ui.dp(activity, 48))
+        addView(captions)
+    }
     private val screen = VideoScreen(activity)
     private val videoLabel = Ui.label(activity, 22f, Ui.MUTED)
     /** The video call: Muse's picture, large, the state in a corner, one button to hang up. */
@@ -93,6 +104,12 @@ class CallPanel(
             videoLabel,
             FrameLayout.LayoutParams(Ui.dp(activity, 320), WRAP_CONTENT, Gravity.TOP or Gravity.START)
                 .apply { setMargins(Ui.dp(activity, 64), Ui.dp(activity, 56), 0, 0) },
+        )
+        addView(
+            captionScroll,
+            FrameLayout.LayoutParams(Ui.dp(activity, 560), MATCH_PARENT, Gravity.TOP or Gravity.START).apply {
+                setMargins(Ui.dp(activity, 64), Ui.dp(activity, CAPTIONS_TOP_DP), 0, Ui.dp(activity, 152))
+            },
         )
         addView(
             Ui.round(activity, R.drawable.ic_hang_up, Ui.DANGER, tr("Hang up", "Raccrocher")).apply {
@@ -142,9 +159,11 @@ class CallPanel(
         avatar.active = true
         title.text = name
         words.text = ""
+        captions.text = ""
         duration.text = ""
         lines.clear()
         museOpen = null
+        exchange = TileExchange()
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             wakeMic?.close()
             stopped(tr(
@@ -227,7 +246,7 @@ class CallPanel(
         dismiss.visibility = if (inCall) View.GONE else View.VISIBLE
     }
 
-    /** In video, there is no transcript and no button to interrupt. */
+    /** In video, there is no button to interrupt. */
     private fun receivedVideo(event: CallEvent) {
         when (event) {
             CallEvent.Connected -> {
@@ -241,11 +260,53 @@ class CallPanel(
                 "$name\nyour microphone is muted",
                 "$name\nvotre micro est coupé",
             ) else tr("$name\nYour turn", "$name\nÀ vous")
-            else -> Unit
+            is CallEvent.Words -> museSays(event)
+            is CallEvent.Heard -> userSays(event)
+            is CallEvent.Ignored -> ignored(event)
+            is CallEvent.Local -> Unit
         }
     }
 
+    private fun museSays(event: CallEvent.Words) {
+        val key = museOpen ?: "muse-${++museTurns}".also { museOpen = it }
+        val line = lines.getOrPut(key) { Line(false, "") }
+        if (event.final) {
+            line.text = event.text.trim()
+            museOpen = null
+        } else {
+            line.text += event.text
+        }
+        render()
+    }
+
+    private fun userSays(event: CallEvent.Heard) {
+        val line = lines.getOrPut("user-${event.item}") { Line(true, "") }
+        line.text = if (event.final) event.text.trim() else line.text + event.text
+        render()
+    }
+
+    private fun ignored(event: CallEvent.Ignored) {
+        lines["user-${event.item}"]?.ignored = true
+        render()
+    }
+
+    /** Tiles take the upper left of the screen: the captions move below them. */
+    var tilesShown = false
+        set(value) {
+            if (value && !field) call?.keepOpen()
+            field = value
+            val margins = captionScroll.layoutParams as FrameLayout.LayoutParams
+            margins.topMargin = Ui.dp(activity, if (value) CAPTIONS_UNDER_TILES_DP else CAPTIONS_TOP_DP)
+            captionScroll.layoutParams = margins
+        }
+
     private fun received(event: CallEvent) {
+        val request = exchange.accept(event)
+        if (request != null && settings.callTiles && settings.screenAllowed) {
+            // The tiles take a few seconds to come.
+            call?.keepOpen()
+            TileRequests.ask(activity, request)
+        }
         if (videoCall) return receivedVideo(event)
         when (event) {
             CallEvent.Connected -> {
@@ -268,38 +329,29 @@ class CallPanel(
                     listening()
                 }
             }
-            is CallEvent.Words -> {
-                val key = museOpen ?: "muse-${++museTurns}".also { museOpen = it }
-                val line = lines.getOrPut(key) { Line(false, "") }
-                if (event.final) {
-                    line.text = event.text.trim()
-                    museOpen = null
-                } else {
-                    line.text += event.text
-                }
-                render()
-            }
+            is CallEvent.Words -> museSays(event)
             is CallEvent.Heard -> {
                 // The sentence is complete: Muse is preparing its answer.
                 if (event.final) avatar.state = AvatarView.State.WORKING
-                val line = lines.getOrPut("user-${event.item}") { Line(true, "") }
-                line.text = if (event.final) event.text.trim() else line.text + event.text
-                render()
+                userSays(event)
             }
             // Already carried out; the call is ending.
             is CallEvent.Local -> Unit
             is CallEvent.Ignored -> {
                 avatar.state = AvatarView.State.IDLE
-                lines["user-${event.item}"]?.ignored = true
                 status.text = tr("Not taken as addressed to $name", "Phrase non prise comme adressée à $name")
-                render()
+                ignored(event)
             }
         }
     }
 
     private fun render() {
-        words.text = Ui.dialogue(lines.values.toList().takeLast(SHOWN_LINES).map { Ui.Line(it.fromUser, it.text, it.ignored) })
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        val text = Ui.dialogue(
+            lines.values.toList().takeLast(SHOWN_LINES).map { Ui.Line(it.fromUser, it.text, it.ignored) },
+        )
+        val (label, view) = if (videoCall) captions to captionScroll else words to scroll
+        label.text = text
+        view.post { view.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun listening() {

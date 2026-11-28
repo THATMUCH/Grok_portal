@@ -30,6 +30,13 @@ class SecretStore(context: Context) {
             if (value == null) delete("sdk_token") else write("sdk_token", value)
         }
 
+    /** The Hue bridge: its address, certificate and the key it gave to this device. */
+    var hueBridge: String?
+        get() = read("hue_bridge")
+        set(value) {
+            if (value == null) delete("hue_bridge") else write("hue_bridge", value)
+        }
+
     val pairing: PairingRecord?
         get() = read("pairing")?.let(PairingRecord::fromJson)
 

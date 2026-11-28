@@ -21,6 +21,7 @@ object LocalActions {
                 if (TimerCenter.ringing.isNotEmpty()) TimerCenter.stopRinging() else TimerCenter.cancel(null)
             }
             LocalRequest.StopAlarm -> AlarmCenter.stopRinging()
+            is LocalRequest.Lights -> HueCenter.switch(context, request.room, request.on)
         }
         Chime.heard()
     }

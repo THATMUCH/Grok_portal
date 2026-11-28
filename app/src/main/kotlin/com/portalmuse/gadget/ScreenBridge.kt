@@ -1,6 +1,8 @@
 package com.portalmuse.gadget
 
 import com.portalmuse.core.Station
+import com.portalmuse.core.TileHost
+import com.portalmuse.core.TileSet
 import com.portalmuse.core.RadioHost
 import com.portalmuse.core.HandoffHost
 import com.portalmuse.core.CardHost
@@ -61,6 +63,8 @@ interface ScreenPresenter {
 
     fun openUrl(url: String, title: String?)
 
+    fun showTiles(set: TileSet)
+
     /** False if the app does not exist. */
     fun openApp(name: String): Boolean
 
@@ -73,7 +77,8 @@ interface ScreenPresenter {
 
 /** Connects the commands received from Muse to the kiosk, when it is on screen, and to the settings. */
 class ScreenBridge(context: Context) :
-    ScreenHost, AssistantHost, CameraHost, HomeHost, AppHost, FeedHost, CardHost, HandoffHost, AlarmHost, RadioHost {
+    ScreenHost, AssistantHost, CameraHost, HomeHost, AppHost, FeedHost, CardHost, HandoffHost, AlarmHost, RadioHost,
+    TileHost {
     private val context = context.applicationContext
     private val settings = Settings(this.context)
     private val log: (String) -> Unit = { Log.i(TAG, "screen: $it") }
@@ -198,6 +203,12 @@ class ScreenBridge(context: Context) :
     override fun openUrl(url: String, title: String?) = onScreen {
         log("a web page")
         it.openUrl(url, title)
+        true
+    }
+
+    override fun showTiles(set: TileSet) = onScreen {
+        log("tiles: ${set.tiles.size}")
+        it.showTiles(set)
         true
     }
 

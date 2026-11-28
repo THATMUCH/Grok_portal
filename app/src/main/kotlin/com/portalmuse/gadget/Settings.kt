@@ -31,6 +31,16 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("spoken_replies", true)
         set(value) = prefs.edit().putBoolean("spoken_replies", value).apply()
 
+    /** A wake phrase chosen by the owner; `null`: "Hey Muse". */
+    var wakePhrase: String?
+        get() = prefs.getString("wake_phrase", null)
+        set(value) = prefs.edit().putString("wake_phrase", value).apply()
+
+    /** The words that wake the device, as written on screen. */
+    val wakeName: String
+        get() = wakePhrase?.split(' ')?.joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+            ?: "Hey Muse"
+
     /** "Hey Muse" sensitivity: 0 low, 1 normal, 2 high (the SDK's settings). */
     var wakeSensitivity: Int
         get() = prefs.getInt("wake_sensitivity", 1).coerceIn(0, 2)
@@ -48,7 +58,17 @@ class Settings(context: Context) {
             .also { prefs.edit().putString("chat_session", it).apply() }
     }
 
-    fun forgetChatSession() = prefs.edit().remove("chat_session").remove("ambient_session").apply()
+    fun forgetChatSession() =
+        prefs.edit().remove("chat_session").remove("ambient_session").remove("tiles_session").apply()
+
+    /** The conversation of the requests for tiles, created once. */
+    fun tilesSession(): String = prefs.getString("tiles_session", null) ?: java.util.UUID.randomUUID().toString()
+        .also { prefs.edit().putString("tiles_session", it).apply() }
+
+    /** After each answer in a call, the Portal asks Muse to show it as tiles. */
+    var callTiles: Boolean
+        get() = prefs.getBoolean("call_tiles", true)
+        set(value) = prefs.edit().putBoolean("call_tiles", value).apply()
 
     /** The conversation of the automatic screen updates, created once. */
     fun ambientSession(): String = prefs.getString("ambient_session", null) ?: java.util.UUID.randomUUID().toString()
@@ -94,6 +114,11 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putInt("photo_rotation", value).apply()
 
     /** Muse may use Bluetooth: off until the user chooses it. */
+    /** Whether Muse may switch the Hue lights, once a bridge is paired. */
+    var lightsForMuse: Boolean
+        get() = prefs.getBoolean("lights_for_muse", true)
+        set(value) = prefs.edit().putBoolean("lights_for_muse", value).apply()
+
     var bluetoothAllowed: Boolean
         get() = prefs.getBoolean("bluetooth_allowed", false)
         set(value) = prefs.edit().putBoolean("bluetooth_allowed", value).apply()

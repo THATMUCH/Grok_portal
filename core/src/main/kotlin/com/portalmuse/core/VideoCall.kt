@@ -18,11 +18,18 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 private const val FRAME_BYTES = 960 * 2 // 20 ms at 48 kHz
 private const val SETTLE_MS = 200L
 private const val ECHO_TAIL_MS = 300L
+/** A pause in a reply shorter than this does not hand the turn back on screen. */
+private const val PAUSE_MS = 1_200L
+/** Sound at the microphone this recent holds the idle hang-up back: the server hears it a moment later. */
+private const val VOICE_GRACE_MS = 3_000L
+/** At most this much longer, so that a noisy room does not keep the call open. */
+private const val MAX_GRACE_MS = 6_000L
 /** Muse's sound carries a faint noise between its replies: only louder sound counts. */
 private const val AUDIBLE_RMS = 300.0
 /** An isolated noise does not extend the call: it takes [SUSTAINED] loud packets within [SUSTAINED_MS]. */
@@ -36,7 +43,19 @@ private const val GOODBYE_SETTLE_MS = 1_500L
 private const val OWN_SPEECH_MS = 12_000L
 private const val SAME_REQUEST_MS = 5_000L
 private const val HEARD = "conversation.item.input_audio_transcription.completed"
+private const val SPEECH_STARTED = "input_audio_buffer.speech_started"
 private const val MAX_EVENT_BYTES = 256 * 1024
+/** The steps of a turn, logged by name as they happen: what to read when Muse stays silent. */
+private val TURN_STEPS = setOf(
+    "input_audio_buffer.speech_started", "input_audio_buffer.speech_stopped", HEARD, "hatch.voice.input_suppressed",
+    "hatch.voice.turn_started", "response.created", "response.done", "response.output_audio.start",
+    "response.output_audio.done", "response.output_audio_transcript.done",
+)
+private const val MAX_STEP_LINES = 120
+private const val MAX_CAPTION_CHARS = 4_000
+private const val MAX_CAPTION_EVENTS = 4_000
+/** A sound after this much quiet is logged as someone starting to speak. */
+private const val QUIET_MS = 1_000L
 private const val MAX_QUEUED_PACKETS = 250 // 5 s
 
 /** The microphone, speaker and Opus codec of a video call. Sound is 48 kHz mono PCM. */
@@ -79,6 +98,8 @@ class VideoCall(
     private val log: (String) -> Unit = {},
     /** The name given to Muse, which a "goodbye" may contain. */
     private val museName: String? = null,
+    /** The rooms whose lights the device can drive. */
+    private val rooms: () -> List<String> = { emptyList() },
 ) {
     private val callId = UUID.randomUUID().toString()
     @Volatile private var hungUp = false
@@ -99,6 +120,11 @@ class VideoCall(
 
     fun hangUp() {
         hungUp = true
+    }
+
+    /** There is something new to read on screen: the silence before hanging up starts again. */
+    fun postponeIdle() {
+        if (activity != 0L) activity = clock()
     }
 
     /** A last order about pictures: call it when the screen can start showing again. */
@@ -202,6 +228,8 @@ class VideoCall(
 
     private fun sendLoop(session: MediaSession) {
         val silence = ByteArray(FRAME_BYTES)
+        var muted = false
+        var voiceAt = 0L
         try {
             while (!ended) {
                 val pcm = audio.read() ?: return
@@ -210,6 +238,14 @@ class VideoCall(
                 // Levels only, never the sound.
                 val level = rms(pcm)
                 micFrames++
+                if (gated != muted) {
+                    muted = gated
+                    step(if (gated) "microphone muted while Muse speaks" else "microphone open again")
+                }
+                if (!gated && level >= AUDIBLE_RMS) {
+                    if (clock() - voiceAt > QUIET_MS) step("sound at the microphone")
+                    voiceAt = clock()
+                }
                 if (gated) micMuted++
                 else if (level >= AUDIBLE_RMS) {
                     micAudible++
@@ -248,7 +284,9 @@ class VideoCall(
                         if (!doneHere) audio.play(pcm)
                     }
                 }
-                val now = clock() < playingUntil
+                // Said to be over only after a real pause: otherwise "your turn" shows in the middle of a reply,
+                // and what is said then is lost when the reply goes on.
+                val now = playingUntil != 0L && clock() < playingUntil + PAUSE_MS
                 if (now != speaking) {
                     speaking = now
                     onEvent(CallEvent.Speaking(now))
@@ -281,7 +319,9 @@ class VideoCall(
             if (now - started >= overallTimeoutMillis) return CallEnd.TOO_LONG
             val first = firstTurnTimeoutMillis
             if (first != null && museAudible == 0 && now - started >= first) return CallEnd.NOTHING_ASKED
-            if (now >= playingUntil && now - activity >= idleTimeoutMillis) return CallEnd.IDLE
+            val quiet = now - activity
+            val starting = spokeAt != 0L && now - spokeAt < VOICE_GRACE_MS && quiet < idleTimeoutMillis + MAX_GRACE_MS
+            if (now >= playingUntil && quiet >= idleTimeoutMillis && !starting) return CallEnd.IDLE
             Thread.sleep(100)
         }
     }
@@ -348,6 +388,12 @@ class VideoCall(
         if (shapes.size < 14 && shapes.add(shape)) log("shape of a voice event (call recognized: $ours): $shape")
         val here = ours || spokeAt != 0L && clock() - spokeAt < OWN_SPEECH_MS
         for (item in VoiceEvents.objects(event)) {
+            val type = item.opt("type")
+            if (type is String && type in TURN_STEPS) step("$type${if (ours) "" else " (not marked as this call)"}")
+            // Someone speaking in this call is not a silence, even before Muse answers.
+            if (ours && (type == SPEECH_STARTED || type == HEARD)) activity = clock()
+            // Written on screen only for this call: another one may be going on, on the phone.
+            if (ours) caption(item)
             if (here && item.opt("type") == HEARD) (item.opt("transcript") as? String)?.let(::local)
             val stop = item.opt("type") == "session_control" &&
                 (item.opt("name") as? String)?.trim().equals("stop", ignoreCase = true)
@@ -379,9 +425,38 @@ class VideoCall(
         }
     }
 
+    private val captioned = HashSet<String>()
+
+    /** What is being said, for the screen: never logged. */
+    private fun caption(event: JSONObject) {
+        val type = event.opt("type") as? String ?: return
+        fun text(field: String) =
+            (event.opt(field) as? String)?.takeIf { it.isNotEmpty() && it.length <= MAX_CAPTION_CHARS }
+        val item = (event.opt("item_id") as? String)?.takeIf { it.isNotEmpty() && it.length <= 128 }
+        val shown = when (type) {
+            "conversation.item.input_audio_transcription.delta" ->
+                item?.let { id -> text("delta")?.let { CallEvent.Heard(id, it, false) } }
+            HEARD -> item?.let { id -> text("transcript")?.let { CallEvent.Heard(id, it, true) } }
+            "hatch.voice.input_suppressed" -> item?.let { CallEvent.Ignored(it) }
+            "response.output_audio_transcript.delta" -> text("delta")?.let { CallEvent.Words(it, false) }
+            "response.output_audio_transcript.done" -> text("transcript")?.let { CallEvent.Words(it, true) }
+            else -> null
+        } ?: return
+        // An addition relayed twice would be written twice.
+        val id = event.opt("event_id") as? String
+        if (id != null && (captioned.size >= MAX_CAPTION_EVENTS || !captioned.add(id))) return
+        onEvent(shown)
+    }
+
+    private val stepLines = AtomicInteger()
+
+    private fun step(what: String) {
+        if (stepLines.incrementAndGet() <= MAX_STEP_LINES) log("turn: $what")
+    }
+
     /** The same sentence arrives both as a transcription and as a message: it counts once. */
     private fun local(said: String) {
-        val request = LocalRequest.parse(said, museName)
+        val request = LocalRequest.parse(said, museName, rooms())
         if (request == null) {
             if (LocalRequest.mentions(said)) log("device request mentioned, none recognized")
             return

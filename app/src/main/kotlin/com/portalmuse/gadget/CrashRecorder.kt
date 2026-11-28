@@ -59,5 +59,6 @@ class PortalApp : Application() {
         CrashRecorder.install(this)
         TimerCenter.init(this)
         AlarmCenter.init(this)
+        HueCenter.warm(this)
     }
 }

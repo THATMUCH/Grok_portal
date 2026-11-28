@@ -95,6 +95,8 @@ class VoiceCall(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val onEvent: (CallEvent) -> Unit = {},
     private val log: (String) -> Unit = {},
+    /** The rooms whose lights the device can drive. */
+    private val rooms: () -> List<String> = { emptyList() },
 ) {
     private sealed class Held {
         class Audio(val pcm: ByteArrayOutputStream) : Held()
@@ -338,7 +340,7 @@ class VoiceCall(
         val text = (event.opt(field) as? String)?.takeIf { it.isNotEmpty() && it.length <= MAX_HELD_TEXT_CHARS } ?: return
         onEvent(CallEvent.Heard(item, text, final))
         if (final && localItems.size < MAX_LOCAL_ITEMS && localItems.add(item)) {
-            val request = LocalRequest.parse(text)
+            val request = LocalRequest.parse(text, rooms = rooms())
             if (request != null) {
                 log("request handled by the device")
                 onEvent(CallEvent.Local(request))

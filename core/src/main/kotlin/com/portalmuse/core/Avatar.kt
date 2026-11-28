@@ -1,5 +1,5 @@
 // Kotlin port of muse-gadget-sdk (Copyright (c) Meta Platforms, Inc. and affiliates, Apache-2.0). Sources:
-// esp32/main/avatar_identity.c, avatar_clip_refs.c, avatar_sync.c, vm_file_path.h
+// esp32/main/avatar_identity.c, avatar_clip_refs.c, avatar_sync.c
 package com.portalmuse.core
 
 import org.json.JSONException
@@ -8,9 +8,11 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 
+private const val IDENTITY_PATH = "/api/gadget/identity"
+/** Every avatar file the Gadget API hands out sits under this prefix; anything else is not requested. */
+private const val FILE_PREFIX = "/api/gadget/identity/avatar?"
 private const val MAX_IDENTITY_BYTES = 64 * 1024
-private const val MAX_PATH_CHARS = 511
-private const val MAX_REVISION_CHARS = 127
+private const val MAX_URL_CHARS = 511
 private const val POLL_MS = 100L
 
 /** The Muse's avatar: a still picture and, depending on the account, short videos per state. */
@@ -47,6 +49,7 @@ sealed class AvatarIdentity {
 object AvatarParser {
     private val NAME = Regex("[a-z0-9_]{1,40}")
 
+    /** `{"ok":true,"result":{"updated_ms":N,"avatar":{"image":{"light":URL,"dark":URL},"video_variants":{…}}}}` */
     fun parse(json: String): AvatarIdentity {
         val root = try {
             JSONObject(json)
@@ -55,55 +58,44 @@ object AvatarParser {
         } catch (e: StackOverflowError) {
             return AvatarIdentity.Unknown
         }
-        val avatar = root.takeIf { it.opt("ok") == true }?.optJSONObject("result")?.optJSONObject("avatar")
-        val exists = avatar?.opt("image_exists") as? Boolean ?: return AvatarIdentity.Unknown
-        if (!exists) return AvatarIdentity.None
-        val image = avatar.opt("image_path") as? String
-        val revision = avatar.opt("assets_revision") as? String ?: ""
-        if (image.isNullOrEmpty() || image.length > MAX_PATH_CHARS || revision.length > MAX_REVISION_CHARS) {
-            return AvatarIdentity.Unknown
-        }
-        fun path(value: Any?) = (value as? String)?.takeIf { it.isNotEmpty() && it.length <= MAX_PATH_CHARS }
-        fun videos(field: String): Map<String, String> {
-            val variants = avatar.optJSONObject(field) ?: return emptyMap()
+        val result = root.takeIf { it.opt("ok") == true }?.optJSONObject("result") ?: return AvatarIdentity.Unknown
+        val updated = result.opt("updated_ms")
+        if (updated != null && updated !is Number) return AvatarIdentity.Unknown
+        // No avatar, or no still yet: it may still be being made.
+        if (result.isNull("avatar")) return AvatarIdentity.None
+        val avatar = result.optJSONObject("avatar") ?: return AvatarIdentity.Unknown
+        if (avatar.isNull("image")) return AvatarIdentity.None
+        val image = avatar.optJSONObject("image") ?: return AvatarIdentity.Unknown
+        val light = url(image.opt("light"))
+        val dark = url(image.opt("dark"))
+        val still = light ?: dark ?: return AvatarIdentity.Unknown
+        // Changes whenever the identity or any avatar file does.
+        val revision = (updated as? Number)?.toLong()?.takeIf { it >= 0 }?.toString().orEmpty()
+        fun videos(appearance: String): Map<String, String> {
+            val variants = avatar.optJSONObject("video_variants") ?: return emptyMap()
             return variants.keys().asSequence().filter(NAME::matches)
-                .mapNotNull { name -> path(variants.opt(name))?.let { name to it } }
+                .mapNotNull { name -> url(variants.optJSONObject(name)?.opt(appearance))?.let { name to it } }
                 .toMap()
         }
-        return AvatarIdentity.Present(
-            Avatar(
-                image, revision, videos("video_variants"),
-                path(avatar.opt("darkmode_image_path")), videos("darkmode_video_variants"),
-            ),
-        )
+        return AvatarIdentity.Present(Avatar(still, revision, videos("light"), dark, videos("dark")))
     }
 
     /** The names of the fields received, for diagnosis. No values. */
     fun shape(json: String): String = try {
         val avatar = JSONObject(json).optJSONObject("result")?.optJSONObject("avatar")
         fun names(value: JSONObject?) = value?.keys()?.asSequence()?.filter(NAME::matches)?.sorted()?.joinToString(",").orEmpty()
-        tr(
-            "avatar{${names(avatar)}} videos{${names(avatar?.optJSONObject("video_variants"))}} " +
-                "dark{${names(avatar?.optJSONObject("darkmode_video_variants"))}}",
-            "avatar{${names(avatar)}} vidéos{${names(avatar?.optJSONObject("video_variants"))}} " +
-                "sombres{${names(avatar?.optJSONObject("darkmode_video_variants"))}}",
-        )
+        "avatar{${names(avatar)}} image{${names(avatar?.optJSONObject("image"))}} " +
+            "videos{${names(avatar?.optJSONObject("video_variants"))}}"
     } catch (e: JSONException) {
-        "illisible"
+        "unreadable"
     }
 
-    /** The path of a VM file encoded as a path; `null` if it is suspicious. */
-    fun filePath(path: String): String? {
-        val relative = path.trimStart('/')
-        if (relative.isEmpty() || relative.split('/').any { it == ".." } || relative.any { it.isISOControl() }) return null
-        val out = StringBuilder("/fs/raw/")
-        for (byte in relative.toByteArray()) {
-            val c = (byte.toInt() and 0xFF).toChar()
-            if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-._~/") out.append(c)
-            else out.append('%').append("%02X".format(byte.toInt() and 0xFF))
-        }
-        return out.toString()
-    }
+    /** True for an avatar file URL of the Gadget API, which is requested exactly as given. */
+    fun isFileUrl(url: String): Boolean =
+        url.length > FILE_PREFIX.length && url.length <= MAX_URL_CHARS && url.startsWith(FILE_PREFIX) &&
+            url.all { it > ' ' && it.code < 0x7F && it != '"' && it != '\\' && it != '#' }
+
+    private fun url(value: Any?) = (value as? String)?.takeIf(::isFileUrl)
 }
 
 /** Reads the avatar record and files over the already open session, without a chat message. */
@@ -116,7 +108,7 @@ class AvatarClient(
     fun identity(log: (String) -> Unit = {}): Pair<AvatarIdentity, String>? {
         val body = ByteArrayOutputStream()
         return try {
-            val (status, _) = get("/identity", emptyList(), body, MAX_IDENTITY_BYTES)
+            val (status, _) = get(IDENTITY_PATH, emptyList(), body, MAX_IDENTITY_BYTES)
             if (status !in 200..299) {
                 log("record refused: HTTP $status")
                 null
@@ -132,7 +124,7 @@ class AvatarClient(
 
     /** Writes the whole file to [out]; false if refused, incomplete or too large. */
     fun download(path: String, maxBytes: Int, out: OutputStream, log: (String) -> Unit = {}): Boolean {
-        val target = AvatarParser.filePath(path) ?: return false
+        if (!AvatarParser.isFileUrl(path)) return false
         var offset = 0
         var size: Int? = null
         try {
@@ -140,7 +132,7 @@ class AvatarClient(
                 val part = ByteArrayOutputStream()
                 // As in the firmware: once the size is known, ask for nothing beyond it.
                 val end = minOf(offset + chunkBytes, size ?: Int.MAX_VALUE) - 1
-                val (status, headers) = get(target, listOf("Range" to "bytes=$offset-$end"), part, maxBytes)
+                val (status, headers) = get(path, listOf("Range" to "bytes=$offset-$end"), part, maxBytes)
                 val total = headers["content-range"]?.substringAfterLast('/')?.toIntOrNull()
                 if (total != null && total > maxBytes) return fail(log, "file too large")
                 size = total ?: size
@@ -171,7 +163,7 @@ class AvatarClient(
     private fun get(
         path: String, headers: List<Pair<String, String>>, out: ByteArrayOutputStream, maxBytes: Int,
     ): Pair<Int, Map<String, String>> {
-        val stream = streams.open(ServiceType.DAEMON, "GET", path, headers + ("x-app-id" to "musegadget"), ByteArray(0))
+        val stream = streams.open(ServiceType.GADGET, "GET", path, headers + ("x-app-id" to "musegadget"), ByteArray(0))
         try {
             val status = stream.awaitStatus(timeoutMillis)
             var quiet = System.nanoTime()

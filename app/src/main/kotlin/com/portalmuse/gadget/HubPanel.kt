@@ -45,6 +45,8 @@ class HubPanel(private val activity: Activity, root: FrameLayout, private val on
 
     fun open(tiles: List<Tile>) {
         row.removeAllViews()
+        // Six tiles must still fit across the screen.
+        val width = if (tiles.size > 5) 200 else 240
         for (tile in tiles) {
             val view = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -65,7 +67,7 @@ class HubPanel(private val activity: Activity, root: FrameLayout, private val on
                     tile.run()
                 }
             }
-            row.addView(view, LinearLayout.LayoutParams(dp(240), WRAP_CONTENT))
+            row.addView(view, LinearLayout.LayoutParams(dp(width), WRAP_CONTENT))
         }
         panel.visibility = View.VISIBLE
         main.removeCallbacks(idle)

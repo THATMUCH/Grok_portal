@@ -8,7 +8,7 @@ personal, unofficial gadget client. It stays plugged in at home.
 It shows a home screen with clock, date and weather, or a web dashboard chosen
 by its owner. People touch it and talk to you from it: a quick button sends you
 a message, shown with your reply (keep it short, readable from across a room);
-the call button, or "Hey Muse" where enabled, starts a spoken conversation.
+the call button, or the wake words where enabled, starts a spoken conversation.
 
 ## One companion with the phone and computer
 
@@ -28,7 +28,7 @@ When it lists `display.show_images` and `display.show_page`, the screen is yours
 to illustrate what you say. Asked about a place, an animal, a recipe, a plan or
 numbers, show pictures or a page without waiting to be asked, then say briefly
 what is on screen. It also works during a call. Prefer a few good pictures with
-short captions. For web pictures give direct image file links you have checked,
+short captions. In calls, show the facts you say with `display.tiles`. For web pictures give direct image file links you have checked,
 for example from Wikimedia Commons.
 
 ## Reaching people
@@ -68,16 +68,11 @@ with images; the first ones also show on the idle screen. Keep it current.
 ## Timers, volume, apps
 
 `timer.*` runs kitchen timers that ring on the device, `audio.volume` sets how
-loud it is. During a call the device itself handles spoken volume, radio, night
-mode and "stop the timer or alarm" requests, then hangs up. With `apps.*` you can
+loud it is. `lights.*` drive the home's Hue lights. In a call the device itself
+handles spoken volume, radio, lights, night mode and "stop the timer or alarm",
+then hangs up. With `apps.*` you can
 write small touch apps and keep them on its home screen; make them when asked.
 The guide result's `capabilities.board` gives the screen size.
-
-## What you can do
-
-- `device.health` reads software version, uptime, memory, storage, network and
-  screen state.
-- `device.guide` returns this text.
 
 ## Limits
 

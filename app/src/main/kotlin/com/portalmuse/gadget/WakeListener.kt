@@ -1,5 +1,6 @@
 package com.portalmuse.gadget
 
+import com.portalmuse.core.RecentSound
 import com.portalmuse.core.tr
 import android.annotation.SuppressLint
 import android.media.AudioFormat
@@ -13,14 +14,19 @@ import kotlin.concurrent.thread
 private const val TAG = "PortalMuse"
 private const val RATE = 16_000
 private const val CHUNK = 320 // 20 ms, like the firmware
+/** The most recent sound kept while listening, for what follows a phrase recognized a moment late. */
+private const val RECENT = RATE * 2
 
 /**
- * Listens for "Hey Muse" on the device while it runs: sound goes through the detector and is then forgotten.
+ * Listens for the wake word on the device while it runs: sound goes through the detector and is then forgotten.
  * Nothing is recorded or sent before the word. At the first wake, it stops and hands the still open microphone
  * to [onWake], which must close it.
  */
 class WakeListener(
-    private val sensitivity: Int,
+    /** Called on the listening thread: it may take a few seconds. */
+    private val detector: () -> WakeDetector?,
+    /** The words listened for, for the log. */
+    private val name: String,
     private val onWake: (WakeMic) -> Unit,
     private val onFailure: (String) -> Unit,
 ) {
@@ -51,11 +57,12 @@ class WakeListener(
 
     @SuppressLint("MissingPermission")
     private fun listen(): String? {
-        val engine = WakeWordEngine.create(sensitivity) ?: return tr(
+        val engine = detector() ?: return tr(
             "the detector does not start",
             "le détecteur ne démarre pas",
         )
         engine.use {
+            if (stopped) return null
             val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minimum <= 0) return tr("the microphone is unavailable", "le micro est indisponible")
             val recorder = AudioRecord(
@@ -69,14 +76,16 @@ class WakeListener(
                     "le micro est indisponible",
                 )
                 recorder.startRecording()
-                Log.i(TAG, "“Hey Muse” listening started")
+                Log.i(TAG, "“$name” listening started")
                 val samples = ShortArray(CHUNK)
+                val recent = RecentSound(RECENT)
                 while (!stopped) {
                     val read = recorder.read(samples, 0, samples.size)
                     if (read <= 0) return tr("the microphone is unavailable", "le micro est indisponible")
+                    recent.add(samples, read)
                     if (engine.feed(samples, read)) {
-                        Log.i(TAG, "“Hey Muse” heard")
-                        val mic = WakeMic(recorder)
+                        Log.i(TAG, "“$name” heard")
+                        val mic = WakeMic(recorder, recent.last(engine.tailSamples))
                         handedOver = true
                         main.post { if (!stopped) onWake(mic) else mic.close() }
                         return null

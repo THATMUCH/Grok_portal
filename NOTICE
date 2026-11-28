@@ -2,7 +2,7 @@ Portal Muse
 
 Contains code ported to Kotlin, and test vectors copied, from muse-gadget-sdk
 (https://github.com/facebookincubator/muse-gadget-sdk),
-commit a5f809f621c4cbdbd37336fe17e7cdb74cebf3fe.
+commit a5f809f621c4cbdbd37336fe17e7cdb74cebf3fe; the avatar reading follows commit 440e06f.
 Copyright (c) Meta Platforms, Inc. and affiliates. Apache License 2.0 (see LICENSE).
 
 Ported files (modified: translated from Python and C to Kotlin, community pairing mode only):
@@ -19,6 +19,11 @@ Some icons in app/src/main/res/drawable use paths from Google's Material Icons
 
 Downloaded by tools/prepare-wakeword.sh and not included: ExecuTorch (BSD 3-Clause),
 esp-nn (Apache 2.0), esp-micro-speech-features (Apache 2.0).
+
+Libraries fetched by the build: Vosk (https://github.com/alphacep/vosk-api, Apache License 2.0) and JNA
+(https://github.com/java-native-access/jna, Apache License 2.0 or LGPL 2.1). The speech model downloaded by
+tools/prepare-wake-phrase.sh is not included; each model of https://alphacephei.com/vosk/models states its
+own license.
 
 Weather data on the home screen comes from Open-Meteo.com.
 

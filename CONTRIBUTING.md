@@ -42,6 +42,8 @@ will not be merged.
 
 ## Good first contributions
 
+- Try a **wake phrase** in another language (`tools/prepare-wake-phrase.sh`), add its frequent words to
+  `WakePhrase` and report how often it hears you and wakes by mistake.
 - **Add a language**: texts live next to the code as `tr("English", "French")`. Moving them to
   Android resources (English by default, French as a translation) would open the door to more.
 - Report how it runs on **other Portal models** or Android versions.

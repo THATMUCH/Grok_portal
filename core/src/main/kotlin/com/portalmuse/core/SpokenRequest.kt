@@ -15,7 +15,7 @@ internal object SpokenRequest {
     /** The sounds a wake word starts with, whatever the transcription makes of the rest. */
     private val CALLING = setOf("hey", "hé", "eh", "ey", "hay")
     private val FILLERS = CALLING + setOf(
-        "et", "ok", "okay", "alors", "euh", "bon", "oui", "dis", "moi", "muse", "mouse", "mius", "meuse", "amuse",
+        "et", "ok", "okay", "alors", "euh", "bon", "oui", "dis", "salut", "bonjour", "moi", "muse", "mouse", "mius", "meuse", "amuse",
     )
     const val ASK = "(?:(?:est ce que )?(?:tu peux |peux tu |tu pourrais |pourrais tu )|can you |could you )?"
 

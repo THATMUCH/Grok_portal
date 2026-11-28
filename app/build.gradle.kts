@@ -12,7 +12,7 @@ android {
         minSdk = 29
         // Meta's "portal" skill recommends 29, the version of the Portal 10".
         targetSdk = 29
-        versionCode = 31
+        versionCode = 32
         versionName = "1.0.0"
 
         ndk {
@@ -47,6 +47,9 @@ android {
         disable += "ExpiredTargetSdkVersion"
     }
 
+    // The optional speech model for a wake phrase of one's own; see tools/prepare-wake-phrase.sh.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("third_party/vosk/assets"))
+
     packaging {
         resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
@@ -54,4 +57,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // The wake phrase of one's own: offline speech recognition (Apache 2.0) and the library it calls through.
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
 }

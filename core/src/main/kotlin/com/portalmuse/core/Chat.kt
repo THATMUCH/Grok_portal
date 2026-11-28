@@ -395,7 +395,7 @@ class MuseChat(
     }
 }
 
-private fun stripControls(text: String): String =
+internal fun stripControls(text: String): String =
     text.filterNot { it.code <= 8 || it.code in 11..31 || it.code in 127..159 }
 
 private fun JSONObject.text(key: String): String? = (opt(key) as? String)?.takeIf { it.isNotEmpty() }

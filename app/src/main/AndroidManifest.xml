@@ -38,11 +38,21 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
+        </activity>
+
+        <!-- The icon in the Portal's app list. A name of its own: the Portal's launcher keeps the icon it first
+             saw for a name. -->
+        <activity-alias
+            android:name=".Launcher"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="Portal Muse"
+            android:targetActivity=".KioskActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <receiver
             android:name=".BootReceiver"

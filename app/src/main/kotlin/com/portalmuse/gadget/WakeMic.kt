@@ -15,13 +15,20 @@ private const val KEPT_FRAMES = 15_000 / 40
  * what is said while connecting. The sound stays in memory and only leaves if the call opens; [close] forgets
  * it and releases the microphone.
  */
-class WakeMic(private val recorder: AudioRecord) : AutoCloseable {
+class WakeMic(
+    private val recorder: AudioRecord,
+    /** Sound already read that follows the wake word: 16 kHz, 16 bit little-endian. Handed out first. */
+    private val head: ByteArray = ByteArray(0),
+) : AutoCloseable {
     private val closed = AtomicBoolean()
+    private var used = 0
     private val preRoll = PreRoll(::capture, KEPT_FRAMES)
 
     private fun capture(): ByteArray? {
         val frame = ByteArray(INPUT_BYTES)
-        var filled = 0
+        var filled = minOf(head.size - used, frame.size)
+        head.copyInto(frame, 0, used, used + filled)
+        used += filled
         while (filled < frame.size) {
             val read = recorder.read(frame, filled, frame.size - filled)
             if (read <= 0) return null

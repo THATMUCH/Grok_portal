@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,50 +22,64 @@ class AvatarTest {
         executor.shutdownNow()
     }
 
-    private val identity = """{"ok":true,"result":{"muse_name":"x","avatar":{"image_exists":true,
-        "image_path":"workspace/a b.webp","assets_revision":"r7","other":1,
-        "video_variants":{"idle":"workspace/idle.mp4","working":"workspace/work.mp4","waking":null,"odd":42,"Bad Name":"x"}}}}"""
+    private fun file(media: String, appearance: String) =
+        "/api/gadget/identity/avatar?variant=base&media=$media&appearance=$appearance"
+
+    private fun pair(media: String) =
+        """{"light":"${file(media, "light")}","dark":"${file(media, "dark")}"}"""
+
+    private val identity = """{"ok":true,"result":{"name":"x","updated_ms":1795625000123,"avatar":{
+        "image":${pair("image")},"other":1,
+        "video_variants":{"idle":${pair("idle")},"working":${pair("working")},"waking":null,"odd":42,"Bad Name":{}}}}}"""
+
+    private fun present(json: String) = (AvatarParser.parse(json) as AvatarIdentity.Present).avatar
 
     @Test fun identityGivesTheImageAndTheVideos() {
-        val avatar = (AvatarParser.parse(identity) as AvatarIdentity.Present).avatar
-        assertEquals("workspace/a b.webp", avatar.imagePath)
-        assertEquals("r7", avatar.revision)
-        assertEquals(mapOf("idle" to "workspace/idle.mp4", "working" to "workspace/work.mp4"), avatar.videos)
-        assertTrue("workspace" !in avatar.toString())
+        val avatar = present(identity)
+        assertEquals(file("image", "light"), avatar.imagePath)
+        assertEquals("1795625000123", avatar.revision)
+        assertEquals(mapOf("idle" to file("idle", "light"), "working" to file("working", "light")), avatar.videos)
+        assertEquals(file("image", "dark"), avatar.forDarkScreen().imagePath)
+        assertEquals(file("idle", "dark"), avatar.forDarkScreen().videos["idle"])
+        assertTrue("api" !in avatar.toString())
     }
 
     @Test fun aDarkScreenGetsTheDarkSetOnlyWhenItIsComplete() {
-        fun parse(extra: String) = (AvatarParser.parse(
-            """{"ok":true,"result":{"avatar":{"image_exists":true,"image_path":"l.webp",
-               "video_variants":{"idle":"l.mp4","working":"lw.mp4"}$extra}}}""",
-        ) as AvatarIdentity.Present).avatar.forDarkScreen()
-        val dark = parse(""","darkmode_image_path":"d.webp","darkmode_video_variants":{"idle":"d.mp4"}""")
-        assertEquals("d.webp", dark.imagePath)
-        assertEquals(mapOf("idle" to "d.mp4"), dark.videos)
-        assertEquals("l.webp", parse("").imagePath)
-        assertEquals("l.webp", parse(""","darkmode_image_path":"d.webp"""").imagePath)
-        assertEquals("l.webp", parse(""","darkmode_image_path":null,"darkmode_video_variants":{"idle":"d.mp4"}""").imagePath)
+        fun parse(image: String, videos: String) =
+            present("""{"ok":true,"result":{"avatar":{"image":$image,"video_variants":$videos}}}""").forDarkScreen()
+        val lightOnly = """{"idle":{"light":"${file("idle", "light")}"}}"""
+        assertEquals(file("image", "light"), parse(pair("image"), lightOnly).imagePath)
+        assertEquals(file("image", "light"), parse("""{"light":"${file("image", "light")}"}""", lightOnly).imagePath)
+        assertEquals(file("image", "dark"), parse("""{"dark":"${file("image", "dark")}"}""", "{}").imagePath)
+        assertEquals("", present("""{"ok":true,"result":{"avatar":{"image":${pair("image")}}}}""").revision)
     }
 
     @Test fun missingOrInvalidAvatarsAreTold() {
-        assertEquals(AvatarIdentity.None, AvatarParser.parse("""{"ok":true,"result":{"avatar":{"image_exists":false}}}"""))
-        for (bad in listOf("{}", "x", """{"ok":false}""", """{"ok":true,"result":{"avatar":{"image_exists":true}}}""",
-            """{"ok":true,"result":{"avatar":{"image_exists":true,"image_path":"${"a".repeat(600)}"}}}""")) {
-            assertEquals(bad.take(60), AvatarIdentity.Unknown, AvatarParser.parse(bad))
+        for (absent in listOf("""{"ok":true,"result":{}}""", """{"ok":true,"result":{"avatar":null}}""",
+            """{"ok":true,"result":{"avatar":{"video_variants":{}}}}""")) {
+            assertEquals(absent, AvatarIdentity.None, AvatarParser.parse(absent))
+        }
+        for (bad in listOf("{}", "x", """{"ok":false}""", """{"ok":true,"result":{"updated_ms":"soon"}}""",
+            """{"ok":true,"result":{"avatar":{"image":{"light":"/fs/raw/x.webp"}}}}""",
+            """{"ok":true,"result":{"avatar":{"image":"x"}}}""")) {
+            assertEquals(bad, AvatarIdentity.Unknown, AvatarParser.parse(bad))
         }
     }
 
     /** The description is for diagnosis: field names, no values. */
     @Test fun theShapeNamesFieldsOnly() {
         val shape = AvatarParser.shape(identity)
-        assertTrue(shape, "image_path" in shape && "idle" in shape && "working" in shape)
-        assertTrue(shape, "workspace" !in shape && "r7" !in shape && "Bad Name" !in shape)
+        assertTrue(shape, "image" in shape && "idle" in shape && "working" in shape)
+        assertTrue(shape, "gadget" !in shape && "1795" !in shape && "Bad Name" !in shape)
     }
 
-    @Test fun filePathsAreEncodedAsPaths() {
-        assertEquals("/fs/raw/avatars/a%20b%3Fx%23y.webp", AvatarParser.filePath("/avatars/a b?x#y.webp"))
-        assertEquals("/fs/raw/%C3%A9/f.mp4", AvatarParser.filePath("é/f.mp4"))
-        for (bad in listOf("a/../secret", "..", "", "/", "a\nb")) assertNull(bad, AvatarParser.filePath(bad))
+    @Test fun onlyAvatarUrlsOfTheGadgetApiAreRequested() {
+        assertTrue(AvatarParser.isFileUrl(file("image", "light")))
+        val prefix = "/api/gadget/identity/avatar?"
+        for (bad in listOf(prefix, "/fs/raw/x", "https://example.com$prefix", "${prefix}a b", "${prefix}a#b",
+            "${prefix}a\nb", "${prefix}é", prefix + "a".repeat(600))) {
+            assertFalse(bad.take(60), AvatarParser.isFileUrl(bad))
+        }
     }
 
     private fun mp4(size: Int) = ByteArray(size) { (it % 249).toByte() }
@@ -72,7 +87,7 @@ class AvatarTest {
     /** VM that serves [file] in ranges; [cap] limits the size of an answer, [ranges] ignores them. */
     private fun fileVm(file: ByteArray, cap: Int = Int.MAX_VALUE, ranges: Boolean = true, contentRange: Boolean = true) = FakeVm(
         onRequest = { call ->
-            if (call.path == "/identity") {
+            if (call.path == "/api/gadget/identity") {
                 sendFrame(ServiceFrame.Response(call.streamId, 200, identity.toByteArray(), endBody = true))
             } else if (!ranges) {
                 sendFrame(ServiceFrame.Response(call.streamId, 200, file, endBody = true))
@@ -105,15 +120,16 @@ class AvatarTest {
 
     private fun download(client: AvatarClient, max: Int = 1_000_000): ByteArray? {
         val out = ByteArrayOutputStream()
-        return if (client.download("workspace/idle.mp4", max, out)) out.toByteArray() else null
+        return if (client.download(file("idle", "light"), max, out)) out.toByteArray() else null
     }
 
-    @Test fun identityComesFromTheDaemon() {
+    @Test fun identityAndFilesComeFromTheGadgetApi() {
         val vm = fileVm(mp4(10))
         val result = connect(vm).identity()
         assertTrue(result?.first is AvatarIdentity.Present)
         val call = vm.calls.take()
-        assertEquals(ServiceType.DAEMON, call.service)
+        assertEquals(ServiceType.GADGET, call.service)
+        assertEquals("/api/gadget/identity", call.path)
         assertEquals("GET", call.verb)
     }
 
@@ -123,7 +139,8 @@ class AvatarTest {
         assertArrayEquals(file, download(connect(vm)))
         val ranges = vm.calls.map { it.headers.getValue("Range") }
         assertEquals(listOf("bytes=0-9999", "bytes=10000-19999", "bytes=20000-29999", "bytes=30000-34999"), ranges)
-        assertEquals("/fs/raw/workspace/idle.mp4", vm.calls.first().path)
+        assertEquals(file("idle", "light"), vm.calls.first().path)
+        assertEquals(ServiceType.GADGET, vm.calls.first().service)
     }
 
     @Test fun aServerCappingResponsesStillGivesTheWholeFile() {

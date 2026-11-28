@@ -99,7 +99,10 @@ class VideoCallTest {
         override fun stopCapture() { capturing = false }
     }
 
-    private fun vm(joinStatus: Int = 200, stopFor: (String) -> String? = { null }, callIds: MutableList<String> = mutableListOf()) = FakeVm(
+    private fun vm(
+        joinStatus: Int = 200, stopFor: (String) -> String? = { null }, callIds: MutableList<String> = mutableListOf(),
+        relay: (String) -> List<JSONObject> = { emptyList() }, relayAfter: Long = 0, relayed: () -> Unit = {},
+    ) = FakeVm(
         onRequest = { call ->
             fun result(value: JSONObject, status: Int = 200) = sendFrame(
                 ServiceFrame.Response(
@@ -113,6 +116,16 @@ class VideoCallTest {
                 )
                 "/chat/subscribe" -> {
                     sendFrame(ServiceFrame.Response(call.streamId, 200))
+                    val lines = relay(callIds.last()).map { inner ->
+                        val event = JSONObject().put("type", "event").put("event", "hatch.voice.realtime_event")
+                            .put("payload", JSONObject().put("call_id", callIds.last()).put("event_json", inner.toString()))
+                        "$event\n".toByteArray()
+                    }
+                    if (lines.isNotEmpty()) thread {
+                        Thread.sleep(relayAfter)
+                        relayed()
+                        for (line in lines) sendFrame(ServiceFrame.BodyChunk(call.streamId, line))
+                    }
                     stopFor(callIds.last())?.let { id ->
                         val item = JSONObject().put("type", "session_control").put("name", "stop").put("call_id", "tool-1")
                         val inner = JSONObject().put("type", "conversation.item.added").put("item", item)
@@ -152,7 +165,9 @@ class VideoCallTest {
         fun result(): CallResult = done.get(15, TimeUnit.SECONDS)
     }
 
-    private fun start(vm: FakeVm, idle: Long = 20_000, firstTurn: Long? = null, level: Byte = 1): Started {
+    private fun start(
+        vm: FakeVm, idle: Long = 20_000, firstTurn: Long? = null, level: Byte = 1, onEvent: (CallEvent) -> Unit = {},
+    ): Started {
         edge.start()
         val registered = CountDownLatch(1)
         val link = LinkSession(
@@ -167,7 +182,7 @@ class VideoCallTest {
         val call = VideoCall(
             link, "homelink-abcdef", audio, onVideo = pictures::add, idleTimeoutMillis = idle,
             readyTimeoutMillis = 5_000, cleanupTimeoutMillis = 2_000, permitted = { true },
-            firstTurnTimeoutMillis = firstTurn, museName = "Nova",
+            firstTurnTimeoutMillis = firstTurn, museName = "Nova", onEvent = onEvent,
         )
         return Started(call, CompletableFuture.supplyAsync({ call.run() }, executor), audio, pictures)
     }
@@ -286,6 +301,40 @@ class VideoCallTest {
     @Test fun aVolumeRequestEndsTheVideoCallWithoutPlayingTheReply() {
         edge.speak = false
         assertEquals(CallResult.Ended(CallEnd.DONE_HERE), start(heard("Baisse le son."), level = 20).result())
+    }
+
+    @Test fun whatIsSaidIsHandedToTheScreenOnce() {
+        edge.speak = false
+        fun event(id: String, type: String) = JSONObject().put("event_id", id).put("type", "$type").put("item_id", "i1")
+        val heard = "conversation.item.input_audio_transcription"
+        val words = "response.output_audio_transcript"
+        val relayed = listOf(
+            event("1", "$heard.delta").put("delta", "Quelle "),
+            event("1", "$heard.delta").put("delta", "Quelle "),
+            event("2", "$heard.completed").put("transcript", "Quelle heure ?"),
+            event("3", "$words.delta").put("delta", "Midi"),
+            event("4", "$words.done").put("transcript", "Midi."),
+            event("5", "hatch.voice.input_suppressed"),
+        )
+        val shown = LinkedBlockingQueue<CallEvent>()
+        start(vm(relay = { relayed }), idle = 1_000, onEvent = { if (it !is CallEvent.Speaking) shown.add(it) }).result()
+        assertEquals(
+            listOf(
+                CallEvent.Connected, CallEvent.Heard("i1", "Quelle ", false),
+                CallEvent.Heard("i1", "Quelle heure ?", true), CallEvent.Words("Midi", false),
+                CallEvent.Words("Midi.", true), CallEvent.Ignored("i1"),
+            ),
+            shown.toList(),
+        )
+    }
+
+    @Test fun speechInThisCallPostponesTheIdleHangUp() {
+        edge.speak = false
+        var heardAt = 0L
+        val speech = JSONObject().put("type", "input_audio_buffer.speech_started").put("item_id", "i1")
+        val vm = vm(relay = { listOf(speech) }, relayAfter = 700, relayed = { heardAt = System.nanoTime() })
+        assertEquals(CallResult.Ended(CallEnd.IDLE), start(vm, idle = 1_500).result())
+        assertTrue(heardAt != 0L && (System.nanoTime() - heardAt) / 1_000_000 >= 1_300)
     }
 
     @Test fun aWakeCallWithoutAnyReplyCloses() {
