@@ -69,6 +69,13 @@ class MuseCall(
         videoCall?.postponeIdle()
     }
 
+    private fun surroundings() = HueCenter.names().copy(cooking = Recipes.open)
+
+    /** Mutes the microphone while the device beeps. */
+    fun hush(millis: Long) {
+        videoCall?.hush(millis)
+    }
+
     fun interrupt() {
         thread(name = "call-interrupt") { call?.interrupt() }
     }
@@ -128,7 +135,7 @@ class MuseCall(
                     session, pairing.nodeId, audio,
                     idleTimeoutMillis = IDLE_HANG_UP_MS,
                     firstTurnTimeoutMillis = WAKE_FIRST_TURN_MS.takeIf { wakeMic != null },
-                    onEvent = ::event, log = log, rooms = HueCenter::roomNames,
+                    onEvent = ::event, log = log, lights = ::surroundings,
                 )
                 call = voice
                 if (cancelled) voice.hangUp()
@@ -149,7 +156,7 @@ class MuseCall(
             val created = VideoCall(
                 link, nodeId, audio, onVideo = screen::push, onEvent = ::event,
                 firstTurnTimeoutMillis = WAKE_VIDEO_FIRST_MS.takeIf { wakeMic != null }, log = log,
-                museName = Settings(context).museName, rooms = HueCenter::roomNames,
+                museName = Settings(context).museName, lights = ::surroundings,
             )
             videoCall = created
             screen.onNeedKeyframe = created::requestKeyframe

@@ -103,12 +103,19 @@ class HueTest {
 
     private class Home(var down: Boolean = false) : LightsHost {
         val orders = mutableListOf<Triple<String, Boolean?, Int?>>()
+        val colors = mutableListOf<LightColor>()
+        val recalled = mutableListOf<String>()
+        override fun scenes() = listOf(Scene("a1", "Lecture", "1"), Scene("b2", "Nuit", "2"))
+        override fun recall(scene: Scene) {
+            recalled.add(scene.id)
+        }
         override fun rooms(): List<Room> {
             if (down) throw IOException("off")
             return listOf(Room("1", "Salon", true, 50), Room("2", "Chambre d'amis", false, null))
         }
-        override fun setRoom(roomId: String, on: Boolean?, brightness: Int?) {
+        override fun setRoom(roomId: String, on: Boolean?, brightness: Int?, color: LightColor?) {
             orders.add(Triple(roomId, on, brightness))
+            color?.let(colors::add)
         }
     }
 
@@ -138,9 +145,11 @@ class HueTest {
         assertNull(LightsCommands(home).run("radio.play", JSONObject()))
     }
 
-    private val rooms = listOf("Salon", "Chambre d'amis", "Entrée", "Living room")
+    private val names = Surroundings(
+        listOf("Salon", "Chambre d'amis", "Entrée", "Living room"), listOf("Lecture", "Détente", "Coucher de soleil"),
+    )
 
-    private fun asked(phrase: String) = LocalRequest.parse(phrase, null, rooms)
+    private fun asked(phrase: String) = LocalRequest.parse(phrase, null, names)
 
     @Test fun lightsAreAskedAloud() {
         assertEquals(LocalRequest.Lights(true, "Salon"), asked("Allume la lumière du salon."))
@@ -164,7 +173,65 @@ class HueTest {
         assertEquals(LocalRequest.StopRadio, asked("éteint la radio"))
         assertNull(asked("allume la télé"))
         assertNull(asked("mets le salon en ordre"))
-        assertNull(asked("mets la lumière à 50"))
+        assertEquals(LocalRequest.LightLevel(RoomChoice(null), 50, null), asked("mets la lumière à 50"))
+    }
+
+    @Test fun museColoursAndRecalls() {
+        val home = Home()
+        assertTrue(run(home, "lights.set", """{"room":"Salon","color":"blue"}""").getBoolean("ok"))
+        assertTrue(run(home, "lights.set", """{"room":"Salon","scene":"lecture"}""").getBoolean("ok"))
+        assertFalse(run(home, "lights.set", """{"room":"Salon","scene":"Nuit"}""").getBoolean("ok"))
+        assertFalse(run(home, "lights.set", """{"room":"Salon","color":"beige"}""").getBoolean("ok"))
+        assertEquals(listOf(LightColor.BLUE), home.colors)
+        assertEquals(listOf("a1"), home.recalled)
+        assertEquals(1, home.orders.size)
+        val listed = run(home, "lights.list").getJSONObject("payload").getJSONArray("rooms")
+        assertEquals("Lecture", listed.getJSONObject(0).getJSONArray("scenes").getString(0))
+    }
+
+    @Test fun coloursAndScenesAreSentToTheBridge() {
+        val bridge = FakeBridge { _, _ -> """[{"success":{}}]""" }
+        HueApi.set(bridge, KEY, "1", null, null, LightColor.BLUE)
+        HueApi.set(bridge, KEY, "1", true, 40, LightColor.WARM)
+        HueApi.recall(bridge, KEY, Scene("ab-12", "x", "3"))
+        val bodies = bridge.calls.map { JSONObject(it.third!!) }
+        assertEquals(46_920, bodies[0].getInt("hue"))
+        assertEquals(400, bodies[1].getInt("ct"))
+        assertFalse(bodies[1].has("hue"))
+        assertEquals("ab-12", bodies[2].getString("scene"))
+        assertEquals("/api/$KEY/groups/3/action", bridge.calls[2].second)
+        val listed = FakeBridge { _, _ ->
+            """{"ab":{"name":"Lecture","group":"1"},"cd":{"name":"Sans pièce"},"e/f":{"name":"x","group":"1"}}"""
+        }
+        assertEquals(listOf(Scene("ab", "Lecture", "1")), HueApi.scenes(listed, KEY))
+    }
+
+    private fun room(name: String?) = RoomChoice(name)
+
+    @Test fun brightnessIsAskedAloud() {
+        assertEquals(LocalRequest.LightLevel(room("Salon"), 30, null), asked("Mets le salon à 30 %"))
+        assertEquals(LocalRequest.LightLevel(room("Salon"), 50, null), asked("mets la lumière du salon à cinquante pour cent"))
+        assertEquals(LocalRequest.LightLevel(room(null), 80, null), asked("règle les lumières à 80"))
+        assertEquals(LocalRequest.LightLevel(room("Entrée"), null, -25), asked("Baisse la lumière de l'entrée"))
+        assertEquals(LocalRequest.LightLevel(room(null), null, 25), asked("Hey Muse, monte les lumières"))
+        assertEquals(LocalRequest.LightLevel(room("Living room"), 20, null), asked("Set the living room lights to 20 percent"))
+        assertEquals(LocalRequest.LightLevel(room("Living room"), null, -25), asked("dim the living room lights"))
+        assertEquals(LocalRequest.Volume(VolumeRequest.Level(50)), asked("mets le son à 50"))
+        assertNull(asked("mets le minuteur à 5"))
+    }
+
+    @Test fun coloursAndScenesAreAskedAloud() {
+        assertEquals(LocalRequest.LightColored(room("Salon"), LightColor.RED), asked("Mets le salon en rouge"))
+        assertEquals(LocalRequest.LightColored(room("Salon"), LightColor.BLUE), asked("mets la lumière du salon en bleu"))
+        assertEquals(LocalRequest.LightColored(room("Salon"), LightColor.WARM), asked("lumière blanc chaud dans le salon"))
+        assertEquals(LocalRequest.LightColored(room(null), LightColor.PINK), asked("mets les lumières en rose"))
+        assertEquals(LocalRequest.LightColored(room("Living room"), LightColor.GREEN), asked("turn the living room lights green"))
+        assertEquals(LocalRequest.LightScene("Détente", null), asked("Mets l'ambiance détente"))
+        assertEquals(LocalRequest.LightScene("Lecture", "Salon"), asked("active la scène lecture dans le salon"))
+        assertEquals(LocalRequest.LightScene("Coucher de soleil", null), asked("ambiance coucher de soleil"))
+        assertNull(asked("mets l'ambiance disco"))
+        assertNull(asked("mets le salon en ordre"))
+        assertNull(asked("le ciel est bleu"))
     }
 
     @Test fun theWholeHomeIsNotARoom() {

@@ -1,6 +1,16 @@
 package com.portalmuse.gadget
 
 import java.io.IOException
+import java.time.LocalDate
+import com.portalmuse.core.ScreenChoice
+import com.portalmuse.core.RadioChoice
+import com.portalmuse.core.LightsChoice
+import com.portalmuse.core.RoutinePlan
+import com.portalmuse.core.Countdown
+import com.portalmuse.core.TextSize
+import com.portalmuse.core.Theme
+import com.portalmuse.core.Widget
+import com.portalmuse.core.Routine
 import com.portalmuse.core.WakePhrase
 import com.portalmuse.core.tr
 import android.Manifest
@@ -16,6 +26,7 @@ import android.text.InputType
 import android.view.View
 import android.webkit.WebView
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import com.portalmuse.core.NightSettings
 import com.portalmuse.core.SdkToken
@@ -46,7 +57,8 @@ private val TEACH_SCREEN = tr(
         "the Portal what deserves my attention: home.set_cards for important appointments and reminders (also " +
         "when I ask from my phone or computer), display.open_url to continue a page, alarm.set to wake me, " +
         "radio.play for the radio, lights.set for the lights if you have it. In calls, show the facts you say " +
-        "with display.tiles.",
+        "with display.tiles; display.recipe for a recipe, countdown.set for dates and birthdays, routine.run " +
+        "when I say good morning, good night or that I am leaving.",
     "Retiens ceci : le gadget Portal Muse est un écran tactile de 10 pouces " +
         "posé chez moi. Ses appels te sont annoncés comme venant d'un accessoire portable, mais il a un grand écran. " +
         "Quand je te parle depuis lui ou que je dis « sur le Portal », utilise ses commandes plutôt que mon " +
@@ -57,7 +69,9 @@ private val TEACH_SCREEN = tr(
         "ce qui mérite mon attention : home.set_cards pour mes rendez-vous importants et rappels (aussi quand " +
         "je te le demande depuis mon téléphone ou mon ordinateur), display.open_url pour poursuivre une page, " +
         "alarm.set pour me réveiller, radio.play pour la radio, lights.set pour les lumières si tu l'as. " +
-        "En appel, montre les informations que tu dis avec display.tiles.",
+        "En appel, montre les informations que tu dis avec display.tiles. display.recipe pour une recette, " +
+        "countdown.set pour les dates et anniversaires, routine.run quand je dis bonjour la maison, bonne " +
+        "nuit ou que je pars.",
 )
 
 /** The kiosk's maintenance menu. [reload] reloads the dashboard. */
@@ -79,7 +93,7 @@ class MaintenanceMenu(
 
     private fun yes(value: Boolean) = if (value) tr("yes", "oui") else tr("no", "non")
 
-    /** Eight sections; each setting shows its state, and a touch changes it. */
+    /** Nine sections; each setting shows its state, and a touch changes it. */
     fun show() = list(
         "Maintenance",
         listOf(
@@ -87,6 +101,7 @@ class MaintenanceMenu(
             Entry(tr("What Muse may do", "Ce que Muse peut faire"), ::rightsMenu),
             Entry(tr("Screen", "Écran"), ::screenMenu),
             Entry(tr("Philips Hue lights", "Lumières Philips Hue"), ::lightsMenu),
+            Entry("Routines", ::routinesMenu),
             Entry(tr("Muse connection", "Connexion à Muse"), ::connectionMenu),
             Entry(tr("Update the app", "Mettre à jour l'application"), ::checkUpdate),
             Entry(tr("Information", "Informations"), ::showInfo),
@@ -131,6 +146,15 @@ class MaintenanceMenu(
                     "Appels : ${if (settings.videoCalls) "avec la vidéo de Muse" else "voix seule"}",
                 )) {
                     settings.videoCalls = !settings.videoCalls
+                    voiceMenu()
+                },
+            )
+            add(
+                Entry(tr(
+                    "Sounds in video calls: ${yes(settings.callSounds)}",
+                    "Sons en appel vidéo : ${yes(settings.callSounds)}",
+                )) {
+                    settings.callSounds = !settings.callSounds
                     voiceMenu()
                 },
             )
@@ -223,6 +247,21 @@ class MaintenanceMenu(
         tr("Screen", "Écran"),
         buildList {
             add(Entry(tr("Night mode: ${nightSummary()}", "Mode nuit : ${nightSummary()}"), ::nightMenu))
+            add(Entry(tr("Theme: ${settings.theme.label}", "Thème : ${settings.theme.label}")) {
+                choose(tr("Theme", "Thème"), Theme.entries.map { it.label }, settings.theme.ordinal) {
+                    settings.theme = Theme.entries[it]
+                }
+            })
+            add(Entry(tr("Text size: ${settings.textSize.label}", "Taille du texte : ${settings.textSize.label}")) {
+                choose(tr("Text size", "Taille du texte"), TextSize.entries.map { it.label }, settings.textSize.ordinal) {
+                    settings.textSize = TextSize.entries[it]
+                }
+            })
+            add(Entry(tr("Home page widgets", "Widgets de l'accueil"), ::chooseWidgets))
+            add(Entry(tr("Dates to count down to", "Comptes à rebours et anniversaires"), ::countdownMenu))
+            if (HueCenter.paired(activity)) {
+                add(Entry(tr("Light buttons on the home page", "Boutons de lumières sur l'accueil"), ::chooseHomeRooms))
+            }
             add(
                 Entry(tr(
                     "Latest messages under “More”: ${yes(settings.historyShown)}",
@@ -262,6 +301,160 @@ class MaintenanceMenu(
             }
         },
     )
+
+    private fun chooseWidgets() {
+        val widgets = Widget.entries
+        val hidden = settings.hiddenWidgets
+        checklist(
+            tr("Home page widgets", "Widgets de l'accueil"), widgets.map { it.label },
+            BooleanArray(widgets.size) { widgets[it].id !in hidden },
+        ) { ticked ->
+            settings.hiddenWidgets = widgets.filterIndexed { index, _ -> !ticked[index] }.map { it.id }.toSet()
+            onHomeChanged(false)
+        }
+    }
+
+    /** One choice among a few; the screen is then built again to take it. */
+    private fun choose(title: String, names: List<String>, current: Int, set: (Int) -> Unit) {
+        dialog()
+            .setTitle(title)
+            .setSingleChoiceItems(names.toTypedArray(), current) { shown, which ->
+                set(which)
+                shown.dismiss()
+                activity.recreate()
+            }
+            .setNegativeButton(tr("Cancel", "Annuler"), null)
+            .show()
+    }
+
+    private fun countdownMenu() {
+        val today = LocalDate.now()
+        val all = CountdownStore.load(activity).sortedBy { it.daysLeft(today) }
+        list(
+            tr("Counted dates", "Comptes à rebours"),
+            listOf(Entry(tr("Add a date…", "Ajouter une date…"), ::addCountdown)) + all.map { countdown ->
+                val left = countdown.daysLeft(today)
+                val wait = if (left < 0) tr("past", "passée") else Countdown.label(left)
+                Entry("${countdown.name}  ·  ${countdown.date}  ·  $wait") {
+                    confirm(
+                        tr("Remove this date?", "Retirer cette date ?"), countdown.name, tr("Remove", "Retirer"),
+                    ) {
+                        CountdownStore.remove(activity, countdown.name)
+                        onHomeChanged(false)
+                    }
+                }
+            },
+        )
+    }
+
+    private fun addCountdown() {
+        val builder = dialog()
+        val name = EditText(builder.context).apply {
+            hint = tr("Name, for example Holidays", "Nom, par exemple Vacances")
+            setSingleLine()
+        }
+        val date = EditText(builder.context).apply {
+            hint = tr("DD/MM/YYYY, or DD/MM every year", "JJ/MM/AAAA, ou JJ/MM chaque année")
+            inputType = InputType.TYPE_CLASS_DATETIME
+            setSingleLine()
+        }
+        val fields = LinearLayout(builder.context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(name)
+            addView(date)
+        }
+        builder
+            .setTitle(tr("A date to count down to", "Une date à attendre"))
+            .setView(fields)
+            .setPositiveButton(tr("Add", "Ajouter")) { _, _ ->
+                val added = Countdown.of(name.text.toString(), date.text.toString())
+                when {
+                    added == null -> toast(tr("Give a name and a date such as 25/12.", "Donnez un nom et une date comme 25/12."))
+                    !CountdownStore.set(activity, added) -> toast(tr("Too many dates.", "Trop de dates."))
+                    else -> onHomeChanged(false)
+                }
+            }
+            .setNegativeButton(tr("Cancel", "Annuler"), null)
+            .show()
+    }
+
+    private fun chooseHomeRooms() {
+        thread(name = "home-rooms") {
+            val names = try {
+                HueCenter.rooms(activity.applicationContext).map { it.name }
+            } catch (e: IOException) {
+                null
+            }
+            activity.runOnUiThread {
+                if (names == null) return@runOnUiThread toast(HueCenter.unreachable())
+                val chosen = settings.homeRooms
+                checklist(
+                    tr("Light buttons", "Boutons de lumières"), names,
+                    BooleanArray(names.size) { names[it] in chosen },
+                ) { ticked ->
+                    settings.homeRooms = names.filterIndexed { index, _ -> ticked[index] }.toSet()
+                    onHomeChanged(false)
+                }
+            }
+        }
+    }
+
+    private fun checklist(title: String, names: List<String>, ticked: BooleanArray, done: (BooleanArray) -> Unit) {
+        dialog()
+            .setTitle(title)
+            .setMultiChoiceItems(names.toTypedArray(), ticked) { _, which, on -> ticked[which] = on }
+            .setPositiveButton("OK") { _, _ -> done(ticked) }
+            .setNegativeButton(tr("Cancel", "Annuler"), null)
+            .show()
+    }
+
+    private fun routinesMenu(): Unit = list(
+        "Routines",
+        Routine.entries.map { routine -> Entry(routine.label) { routineMenu(routine) } },
+    )
+
+    /** One routine: a touch moves a setting to its next value. */
+    private fun routineMenu(routine: Routine) {
+        val plan = Routines.plan(activity, routine)
+        fun change(next: RoutinePlan) {
+            Routines.save(activity, routine, next)
+            routineMenu(routine)
+        }
+        val lights = when (plan.lights) {
+            LightsChoice.ON -> tr("switch on", "allumer")
+            LightsChoice.OFF -> tr("switch off", "éteindre")
+            LightsChoice.KEEP -> tr("leave as they are", "ne pas toucher")
+        }
+        val radio = when (plan.radio) {
+            RadioChoice.PLAY -> tr("play", "lancer")
+            RadioChoice.STOP -> tr("stop", "arrêter")
+            RadioChoice.KEEP -> tr("leave as it is", "ne pas toucher")
+        }
+        val screen = when (plan.screen) {
+            ScreenChoice.DAY -> tr("light up", "allumer")
+            ScreenChoice.NIGHT -> tr("night mode", "mode nuit")
+            ScreenChoice.KEEP -> tr("leave as it is", "ne pas toucher")
+        }
+        fun <T : Enum<T>> after(value: T, all: List<T>) = all[(value.ordinal + 1) % all.size]
+        list(
+            routine.label,
+            listOf(
+                Entry(tr("Lights: $lights", "Lumières : $lights")) {
+                    change(plan.copy(lights = after(plan.lights, LightsChoice.entries)))
+                },
+                Entry(tr("Radio: $radio", "Radio : $radio")) {
+                    change(plan.copy(radio = after(plan.radio, RadioChoice.entries)))
+                },
+                Entry(tr("Screen: $screen", "Écran : $screen")) {
+                    change(plan.copy(screen = after(plan.screen, ScreenChoice.entries)))
+                },
+                Entry(tr("Tiles from Muse: ${yes(plan.brief)}", "Tuiles de Muse : ${yes(plan.brief)}")) {
+                    change(plan.copy(brief = !plan.brief))
+                },
+                Entry(tr("Try it now", "Essayer maintenant")) { Routines.run(activity, routine) },
+            ),
+        )
+    }
 
     private fun checkUpdate() {
         toast(tr("Looking for a new version…", "Recherche d'une nouvelle version…"))
@@ -401,6 +594,8 @@ class MaintenanceMenu(
         AppStore.clear(activity)
         FeedStore.clear(activity)
         CardStore.clear(activity)
+        Recipes.clear(activity)
+        CountdownStore.clear(activity)
         settings.forgetChatSession()
         BleCentral.closeAll()
         settings.forgetBluetoothDevices()

@@ -1,0 +1,89 @@
+package com.portalmuse.gadget
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.view.View
+import android.view.animation.LinearInterpolator
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+/** What the call is doing, as a small moving drawing. */
+class CueView(context: Context) : View(context) {
+    enum class State { IDLE, LISTENING, HEARING, THINKING, SPEAKING, LOST }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private var phase = 0f
+    private val clock = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1_200
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            phase = it.animatedValue as Float
+            invalidate()
+        }
+    }
+
+    var state = State.IDLE
+        set(value) {
+            field = value
+            // Nothing runs while there is nothing to show.
+            if (value == State.IDLE) clock.cancel() else if (!clock.isStarted && isAttachedToWindow) clock.start()
+            invalidate()
+        }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (state != State.IDLE) clock.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        clock.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val size = minOf(width, height).toFloat()
+        if (size <= 0f) return
+        val x = width / 2f
+        val y = height / 2f
+        // 0 to 1 and back, once per turn of the clock.
+        val swell = abs(sin(phase * PI)).toFloat()
+        when (state) {
+            State.IDLE -> Unit
+            // A green dot that breathes; faster and wider while a voice is being heard.
+            State.LISTENING, State.HEARING -> {
+                val beat = if (state == State.HEARING) abs(sin(phase * 3 * PI)).toFloat() else swell
+                paint.color = Color.argb((90 * (1 - beat)).toInt() + 30, 52, 199, 89)
+                canvas.drawCircle(x, y, size * (0.30f + 0.20f * beat), paint)
+                paint.color = Color.rgb(52, 199, 89)
+                canvas.drawCircle(x, y, size * 0.22f, paint)
+            }
+            // Three dots rising one after the other.
+            State.THINKING -> for (i in 0..2) {
+                val lift = maxOf(0f, sin((phase * 2 - i * 0.28f) * PI).toFloat())
+                paint.color = Color.rgb(100, 160, 255)
+                canvas.drawCircle(x + (i - 1) * size * 0.30f, y + size * (0.10f - 0.24f * lift), size * 0.11f, paint)
+            }
+            // Four bars, as a voice.
+            State.SPEAKING -> for (i in 0..3) {
+                val tall = size * (0.15f + 0.30f * abs(sin((phase * 2 + i * 0.23f) * PI)).toFloat())
+                paint.color = Color.WHITE
+                val left = x + (i - 2) * size * 0.22f + size * 0.04f
+                canvas.drawRoundRect(left, y - tall, left + size * 0.12f, y + tall, size * 0.06f, size * 0.06f, paint)
+            }
+            // An orange question mark that shakes.
+            State.LOST -> {
+                paint.color = Color.rgb(255, 159, 10)
+                paint.textSize = size * 0.85f
+                paint.typeface = Typeface.DEFAULT_BOLD
+                val shake = sin(phase * 8 * PI).toFloat() * size * 0.06f
+                canvas.drawText("?", x + shake, y + size * 0.30f, paint)
+            }
+        }
+    }
+}

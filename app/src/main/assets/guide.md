@@ -67,10 +67,10 @@ with images; the first ones also show on the idle screen. Keep it current.
 
 ## Timers, volume, apps
 
-`timer.*` runs kitchen timers that ring on the device, `audio.volume` sets how
-loud it is. `lights.*` drive the home's Hue lights. In a call the device itself
-handles spoken volume, radio, lights, night mode and "stop the timer or alarm",
-then hangs up. With `apps.*` you can
+`timer.*` runs kitchen timers, `audio.volume` sets loudness, `lights.*` drive
+the Hue lights (colors, scenes), `routine.run` morning, night or leaving,
+`countdown.*` dates and birthdays, `display.recipe` step by step cooking. In a
+call the device itself handles such spoken requests, then hangs up. With `apps.*` you can
 write small touch apps and keep them on its home screen; make them when asked.
 The guide result's `capabilities.board` gives the screen size.
 

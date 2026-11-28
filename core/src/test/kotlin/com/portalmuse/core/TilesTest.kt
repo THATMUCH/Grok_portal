@@ -31,6 +31,33 @@ class TilesTest {
         assertEquals(Tile("Lundi", "11", null, null), shown.single().tiles[1])
     }
 
+    @Test fun kindsOfTilesAreRead() {
+        val answer = run(
+            """{"layout":"list","tiles":[
+               {"label":"Ligne 13","value":"Coupée","color":"red"},
+               {"label":"Action","value":"12,4","points":[1,2.5,2]},
+               {"label":"Colis","progress":60},
+               {"label":"Plan","image":"https://example.com/m.png"}]}""",
+        )
+        assertTrue(answer.toString(), answer.getBoolean("ok"))
+        val set = shown.single()
+        assertTrue(set.asList)
+        assertEquals(TileColor.RED, set.tiles[0].color)
+        assertEquals(listOf(1.0, 2.5, 2.0), set.tiles[1].points)
+        assertEquals(60, set.tiles[2].progress)
+        assertEquals("https://example.com/m.png", set.tiles[3].image)
+        val nine = (1..9).joinToString(",") { """{"label":"a","value":"b"}""" }
+        for (bad in listOf("""{"layout":"wide","tiles":[{"label":"a","value":"b"}]}""",
+            """{"layout":"list","tiles":[$nine]}""")) {
+            assertFalse(bad, run(bad).getBoolean("ok"))
+        }
+        for (field in listOf("\"color\":\"mauve\"", "\"points\":[1]", "\"points\":[1,\"a\"]", "\"progress\":101",
+            "\"image\":\"http://example.com/a\"", "\"image\":7")) {
+            assertFalse(field, run("""{"tiles":[{"label":"a","value":"b",$field}]}""").getBoolean("ok"))
+        }
+        assertEquals(1, shown.size)
+    }
+
     @Test fun invalidTilesAreRefused() {
         val seven = (1..7).joinToString(",") { """{"label":"a","value":"b"}""" }
         for (bad in listOf("{}", """{"tiles":[]}""", """{"tiles":[$seven]}""", """{"tiles":["x"]}""",

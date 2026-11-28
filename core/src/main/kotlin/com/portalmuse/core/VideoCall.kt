@@ -98,18 +98,21 @@ class VideoCall(
     private val log: (String) -> Unit = {},
     /** The name given to Muse, which a "goodbye" may contain. */
     private val museName: String? = null,
-    /** The rooms whose lights the device can drive. */
-    private val rooms: () -> List<String> = { emptyList() },
+    /** The rooms and scenes whose lights the device can drive. */
+    private val lights: () -> Surroundings = { Surroundings() },
 ) {
     private val callId = UUID.randomUUID().toString()
     @Volatile private var hungUp = false
     @Volatile private var ended = false
     @Volatile private var playingUntil = 0L
+    @Volatile private var hushedUntil = 0L
     @Volatile private var activity = 0L
     @Volatile private var media: MediaSession? = null
     @Volatile private var stopAsked = 0L
     @Volatile private var goodbyeAt = 0L
     private var handled: Pair<LocalRequest, Long>? = null
+    /** Something has been said besides calling the Muse. */
+    private var asked = false
     @Volatile private var doneHere = false
     /** Last time someone spoke in front of this device. */
     @Volatile private var spokeAt = 0L
@@ -125,6 +128,11 @@ class VideoCall(
     /** There is something new to read on screen: the silence before hanging up starts again. */
     fun postponeIdle() {
         if (activity != 0L) activity = clock()
+    }
+
+    /** The device is about to make a sound of its own: it must not be sent as the person's. */
+    fun hush(millis: Long) {
+        hushedUntil = clock() + millis
     }
 
     /** A last order about pictures: call it when the screen can start showing again. */
@@ -234,7 +242,7 @@ class VideoCall(
             while (!ended) {
                 val pcm = audio.read() ?: return
                 // While Muse speaks, the microphone mostly picks up its echo: silence is sent.
-                val gated = clock() < playingUntil + ECHO_TAIL_MS
+                val gated = clock() < playingUntil + ECHO_TAIL_MS || clock() < hushedUntil
                 // Levels only, never the sound.
                 val level = rms(pcm)
                 micFrames++
@@ -456,7 +464,9 @@ class VideoCall(
 
     /** The same sentence arrives both as a transcription and as a message: it counts once. */
     private fun local(said: String) {
-        val request = LocalRequest.parse(said, museName, rooms())
+        val opening = !asked && museAudible == 0
+        if (!SpokenRequest.onlyCalls(said, museName)) asked = true
+        val request = LocalRequest.parse(said, museName, lights().copy(opening = opening))
         if (request == null) {
             if (LocalRequest.mentions(said)) log("device request mentioned, none recognized")
             return

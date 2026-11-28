@@ -12,9 +12,15 @@ object Chime {
 
     fun alert() = play(ToneGenerator.TONE_PROP_BEEP2, 400)
 
-    private fun play(tone: Int, millis: Int) {
+    /** In a call: Muse has finished, the turn comes back. */
+    fun yourTurn() = play(ToneGenerator.TONE_PROP_ACK, 90, 40)
+
+    /** In a call: what was said was not understood. */
+    fun lost() = play(ToneGenerator.TONE_PROP_NACK, 160, 55)
+
+    private fun play(tone: Int, millis: Int, loudness: Int = 70) {
         val generator = try {
-            ToneGenerator(AudioManager.STREAM_MUSIC, 70)
+            ToneGenerator(AudioManager.STREAM_MUSIC, loudness)
         } catch (e: RuntimeException) {
             return
         }

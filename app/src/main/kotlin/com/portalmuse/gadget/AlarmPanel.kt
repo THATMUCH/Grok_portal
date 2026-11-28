@@ -38,7 +38,8 @@ class AlarmPanel(private val activity: Activity, root: FrameLayout, private val 
             for (button in listOf(snooze, stop)) {
                 buttons.addView(
                     button,
-                    LinearLayout.LayoutParams(dp(380), dp(104)).apply { setMargins(dp(16), 0, dp(16), 0) },
+                    LinearLayout.LayoutParams(dp(if (Ui.narrow(activity)) 320 else 380), dp(104))
+                        .apply { setMargins(dp(16), 0, dp(16), 0) },
                 )
             }
             addView(buttons, Ui.spaced(activity, top = 48))

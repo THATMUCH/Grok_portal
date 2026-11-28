@@ -20,13 +20,16 @@ class HubPanel(private val activity: Activity, root: FrameLayout, private val on
 
     private val main = Handler(Looper.getMainLooper())
     private val idle = Runnable { close() }
-    private val row = LinearLayout(activity).apply { gravity = Gravity.CENTER }
+    private val rows = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+    }
 
     private val panel = FrameLayout(activity).apply {
         setBackgroundColor(Ui.PANEL)
         isClickable = true
         visibility = View.GONE
-        addView(row, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        addView(rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         addView(
             Ui.round(activity, R.drawable.ic_close, Ui.SURFACE, tr(
                 "Close",
@@ -44,35 +47,41 @@ class HubPanel(private val activity: Activity, root: FrameLayout, private val on
     val isOpen get() = panel.visibility == View.VISIBLE
 
     fun open(tiles: List<Tile>) {
-        row.removeAllViews()
-        // Six tiles must still fit across the screen.
-        val width = if (tiles.size > 5) 200 else 240
-        for (tile in tiles) {
-            val view = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                contentDescription = tile.label
-                addView(Ui.round(activity, tile.icon, Ui.SURFACE, tile.label).apply {
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    setPadding(dp(40), dp(40), dp(40), dp(40))
-                    isClickable = false
-                    isFocusable = false
-                }, LinearLayout.LayoutParams(dp(160), dp(160)))
-                addView(Ui.label(activity, 24f).apply {
-                    text = tile.label
-                    gravity = Gravity.CENTER
-                }, Ui.spaced(activity, top = 20))
-                setOnClickListener {
-                    close()
-                    tile.run()
-                }
+        rows.removeAllViews()
+        // Up to five across, fewer upright; beyond that, more rows.
+        val fit = minOf(5, activity.resources.configuration.screenWidthDp / 240)
+        val across = if (tiles.size <= fit) tiles.size else minOf(fit, (tiles.size + 1) / 2)
+        for (group in tiles.chunked(maxOf(1, across))) {
+            val row = LinearLayout(activity).apply { gravity = Gravity.CENTER }
+            for (tile in group) {
+                row.addView(view(tile), LinearLayout.LayoutParams(dp(240), WRAP_CONTENT))
             }
-            row.addView(view, LinearLayout.LayoutParams(dp(width), WRAP_CONTENT))
+            rows.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(32) })
         }
         panel.visibility = View.VISIBLE
         main.removeCallbacks(idle)
         main.postDelayed(idle, IDLE_CLOSE_MS)
         onVisibility()
+    }
+
+    private fun view(tile: Tile) = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        contentDescription = tile.label
+        addView(Ui.round(activity, tile.icon, Ui.SURFACE, tile.label).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(40), dp(40), dp(40), dp(40))
+            isClickable = false
+            isFocusable = false
+        }, LinearLayout.LayoutParams(dp(160), dp(160)))
+        addView(Ui.label(activity, 24f).apply {
+            text = tile.label
+            gravity = Gravity.CENTER
+        }, Ui.spaced(activity, top = 20))
+        setOnClickListener {
+            close()
+            tile.run()
+        }
     }
 
     fun close() {

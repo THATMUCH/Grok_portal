@@ -22,8 +22,37 @@ import javax.net.ssl.X509TrustManager
 
 private const val MAX_ANSWER_BYTES = 1024 * 1024L
 private const val MAX_ROOMS = 64
+private const val MAX_SCENES = 200
 private const val BRIGHTEST = 254
 private const val LINK_BUTTON_NOT_PRESSED = 101
+
+/** A colour or a shade of white: hue and saturation, or a colour temperature in mireds. */
+enum class LightColor(val id: String, val hue: Int?, val temperature: Int?) {
+    RED("red", 0, null), ORANGE("orange", 5_500, null), YELLOW("yellow", 10_500, null),
+    GREEN("green", 25_500, null), BLUE("blue", 46_920, null), PURPLE("purple", 49_500, null),
+    PINK("pink", 57_000, null), WARM("warm", null, 400), WHITE("white", null, 290), COOL("cool", null, 200);
+
+    val label: String
+        get() = when (this) {
+            RED -> tr("Red", "Rouge")
+            ORANGE -> "Orange"
+            YELLOW -> tr("Yellow", "Jaune")
+            GREEN -> tr("Green", "Vert")
+            BLUE -> tr("Blue", "Bleu")
+            PURPLE -> tr("Purple", "Violet")
+            PINK -> tr("Pink", "Rose")
+            WARM -> tr("Warm white", "Blanc chaud")
+            WHITE -> tr("White", "Blanc")
+            COOL -> tr("Cool white", "Blanc froid")
+        }
+
+    companion object {
+        fun byId(id: String?) = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** A scene saved on the bridge, for the room [roomId]. */
+data class Scene(val id: String, val name: String, val roomId: String)
 
 /** A room or zone of the bridge. [brightness] in percent, `null` if nothing in it can be dimmed. */
 data class Room(val id: String, val name: String, val on: Boolean, val brightness: Int?)
@@ -98,14 +127,52 @@ object HueApi {
         }
     }
 
-    /** [brightness] in percent; giving one switches the lights on, unless [on] says otherwise. */
-    fun set(transport: HueTransport, key: String, roomId: String, on: Boolean?, brightness: Int?) {
+    /** The scenes of the rooms, by name. */
+    fun scenes(transport: HueTransport, key: String): List<Scene> {
+        val answer = transport.call("GET", "/api/$key/scenes", null)
+        return try {
+            if (answer.trimStart().startsWith("[")) throw refusal(JSONArray(answer))
+            val scenes = JSONObject(answer)
+            scenes.keys().asSequence().filter(SCENE::matches).mapNotNull { id ->
+                val scene = scenes.optJSONObject(id) ?: return@mapNotNull null
+                val room = (scene.opt("group") as? String)?.takeIf(ID::matches) ?: return@mapNotNull null
+                val name = (scene.opt("name") as? String)?.let(::stripControls)?.trim()?.take(40)
+                    ?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                Scene(id, name, room)
+            }.sortedBy { it.name.lowercase() }.take(MAX_SCENES).toList()
+        } catch (e: JSONException) {
+            throw IOException("unreadable answer from the bridge")
+        }
+    }
+
+    /** Recalls a scene in its room. */
+    fun recall(transport: HueTransport, key: String, scene: Scene) {
+        require(ID.matches(scene.roomId) && SCENE.matches(scene.id)) { "invalid scene" }
+        send(transport, key, scene.roomId, JSONObject().put("scene", scene.id))
+    }
+
+    /**
+     * [brightness] in percent; giving one, or a colour, switches the lights on, unless [on] says otherwise.
+     * Lights that cannot show a colour keep theirs.
+     */
+    fun set(
+        transport: HueTransport, key: String, roomId: String, on: Boolean?, brightness: Int?,
+        color: LightColor? = null,
+    ) {
         require(ID.matches(roomId)) { "invalid room" }
-        require(on != null || brightness != null) { "nothing to change" }
+        require(on != null || brightness != null || color != null) { "nothing to change" }
         val change = JSONObject().put("on", on ?: true)
         if (brightness != null && on != false) {
             change.put("bri", Math.round(brightness.coerceIn(1, 100) * BRIGHTEST / 100f).coerceAtLeast(1))
         }
+        if (color != null && on != false) {
+            color.hue?.let { change.put("hue", it).put("sat", BRIGHTEST) }
+            color.temperature?.let { change.put("ct", it) }
+        }
+        send(transport, key, roomId, change)
+    }
+
+    private fun send(transport: HueTransport, key: String, roomId: String, change: JSONObject) {
         val answer = transport.call("PUT", "/api/$key/groups/$roomId/action", change.toString())
         try {
             val results = JSONArray(answer)
@@ -124,6 +191,7 @@ object HueApi {
 
     private val KEY = Regex("[A-Za-z0-9-]{10,128}")
     private val ID = Regex("[0-9]{1,6}")
+    private val SCENE = Regex("[A-Za-z0-9-]{1,40}")
 }
 
 /**
@@ -207,23 +275,43 @@ interface LightsHost {
 
     /** Blocking; [roomId] may be [Rooms.ALL]. */
     @Throws(IOException::class)
-    fun setRoom(roomId: String, on: Boolean?, brightness: Int?)
+    fun setRoom(roomId: String, on: Boolean?, brightness: Int?, color: LightColor?)
+
+    /** Blocking. */
+    @Throws(IOException::class)
+    fun scenes(): List<Scene>
+
+    /** Blocking. */
+    @Throws(IOException::class)
+    fun recall(scene: Scene)
 }
 
 class LightsCommands(private val host: LightsHost) : CommandSet {
     override fun specs(): Map<String, JSONObject> = linkedMapOf(
-        LIST to Specs.of("List the rooms of the home's Philips Hue lights and their state.", JSONObject(), JSONObject()),
+        LIST to Specs.of(
+            "List the rooms of the home's Philips Hue lights, their state and their saved scenes.", JSONObject(),
+            JSONObject(),
+        ),
         SET to Specs.of(
-            "Switch or dim the lights of a room. Give `on`, `brightness`, or both.",
+            "Switch, dim or colour the lights of a room, or recall one of its scenes. Give `on`, `brightness`, " +
+                "`color` or `scene`.",
             JSONObject().put("room", Specs.field("string", "A room name from $LIST, or \"all\".")),
             JSONObject()
                 .put("on", Specs.field("boolean", "Switch on or off."))
-                .put("brightness", Specs.field("integer", "1 to 100 percent.")),
+                .put("brightness", Specs.field("integer", "1 to 100 percent."))
+                .put("color", Specs.field("string", "One of: " + LightColor.entries.joinToString { it.id } + "."))
+                .put("scene", Specs.field("string", "A scene name of that room, from $LIST.")),
         ),
     )
 
     override fun run(command: String, params: JSONObject): JSONObject? = when (command) {
-        LIST -> reaching { Specs.ok(JSONObject().put("rooms", JSONArray(host.rooms().map(::describe)))) }
+        LIST -> reaching {
+            val scenes = host.scenes().groupBy { it.roomId }
+            val rooms = host.rooms().map { room ->
+                describe(room).put("scenes", JSONArray(scenes[room.id].orEmpty().map { it.name }))
+            }
+            Specs.ok(JSONObject().put("rooms", JSONArray(rooms)))
+        }
         SET -> set(params)
         else -> null
     }
@@ -232,21 +320,37 @@ class LightsCommands(private val host: LightsHost) : CommandSet {
         val said = Specs.text(params, "room", 80) ?: return Specs.error("room is required")
         val on = params.opt("on") as? Boolean
         val brightness = (params.opt("brightness") as? Number)?.toInt()
+        val color = LightColor.byId(params.opt("color") as? String)
+        val wanted = Specs.text(params, "scene", 80)
         if (params.has("on") && on == null) return Specs.error("on must be a boolean")
         if (params.has("brightness") && (brightness == null || brightness !in 1..100)) {
             return Specs.error("brightness must be 1 to 100")
         }
-        if (on == null && brightness == null) return Specs.error("give on or brightness")
+        if (params.has("color") && color == null) {
+            return Specs.error("color must be one of " + LightColor.entries.joinToString { it.id })
+        }
+        if (on == null && brightness == null && color == null && wanted == null) {
+            return Specs.error("give on, brightness, color or scene")
+        }
         return reaching {
             val rooms = host.rooms()
             val name = Rooms.match(rooms.map { it.name }, said)
             val room = rooms.firstOrNull { it.name == name }
             if (room == null && !said.equals("all", ignoreCase = true)) {
-                Specs.error("unknown room; use \"all\" or one of: " + rooms.joinToString { it.name })
-            } else {
-                host.setRoom(room?.id ?: Rooms.ALL, on, brightness)
-                Specs.ok(JSONObject().put("room", room?.name ?: "all"))
+                return@reaching Specs.error("unknown room; use \"all\" or one of: " + rooms.joinToString { it.name })
             }
+            if (wanted != null) {
+                val scenes = host.scenes().filter { room == null || it.roomId == room.id }
+                val found = Rooms.match(scenes.map { it.name }, wanted)
+                val scene = scenes.firstOrNull { it.name == found } ?: return@reaching Specs.error(
+                    "unknown scene there; use one of: " + scenes.joinToString { it.name },
+                )
+                host.recall(scene)
+            }
+            if (on != null || brightness != null || color != null) {
+                host.setRoom(room?.id ?: Rooms.ALL, on, brightness, color)
+            }
+            Specs.ok(JSONObject().put("room", room?.name ?: "all"))
         }
     }
 

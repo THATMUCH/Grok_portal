@@ -26,7 +26,11 @@ private const val AFTER_END_MS = 3_000L
 private const val AFTER_FAILURE_MS = 12_000L
 private const val SHOWN_LINES = 12
 private const val CAPTIONS_TOP_DP = 150
-private const val CAPTIONS_UNDER_TILES_DP = 500
+private const val LOST_SHOWN_MS = 2_500L
+private const val LOST_SOUND_EVERY_MS = 10_000L
+private const val SOUND_HUSH_MS = 350L
+/** Below this, too little room is left for the captions. */
+private const val CAPTIONS_LAST_DP = 560
 
 /** The call screen: state, duration, what Muse says, "Interrupt" and "Hang up". */
 class CallPanel(
@@ -93,22 +97,40 @@ class CallPanel(
         setFadingEdgeLength(Ui.dp(activity, 48))
         addView(captions)
     }
+    private val videoCue = CueView(activity)
+    private val voiceCue = CueView(activity)
+    private var lostSoundAt = 0L
+    /** The device has carried out what was asked: nothing that follows means it was not understood. */
+    private var doneHere = false
+    private val backToListening = Runnable { cue(CueView.State.LISTENING) }
     private val screen = VideoScreen(activity)
     private val videoLabel = Ui.label(activity, 22f, Ui.MUTED)
     /** The video call: Muse's picture, large, the state in a corner, one button to hang up. */
     private val videoLayer = FrameLayout(activity).apply {
-        setBackgroundColor(Ui.PANEL)
+        setBackgroundColor(android.graphics.Color.BLACK)
         visibility = View.GONE
         addView(screen, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(
+            videoCue,
+            FrameLayout.LayoutParams(Ui.dp(activity, 56), Ui.dp(activity, 56), Gravity.TOP or Gravity.START)
+                .apply { setMargins(Ui.dp(activity, 56), Ui.dp(activity, 56), 0, 0) },
+        )
+        addView(
             videoLabel,
             FrameLayout.LayoutParams(Ui.dp(activity, 320), WRAP_CONTENT, Gravity.TOP or Gravity.START)
-                .apply { setMargins(Ui.dp(activity, 64), Ui.dp(activity, 56), 0, 0) },
+                .apply { setMargins(Ui.dp(activity, 128), Ui.dp(activity, 56), 0, 0) },
         )
         addView(
             captionScroll,
-            FrameLayout.LayoutParams(Ui.dp(activity, 560), MATCH_PARENT, Gravity.TOP or Gravity.START).apply {
-                setMargins(Ui.dp(activity, 64), Ui.dp(activity, CAPTIONS_TOP_DP), 0, Ui.dp(activity, 152))
+            // Upright, the captions go to the bottom, under Muse's face.
+            if (Ui.narrow(activity)) {
+                FrameLayout.LayoutParams(MATCH_PARENT, Ui.dp(activity, 300), Gravity.BOTTOM).apply {
+                    setMargins(Ui.dp(activity, 64), 0, Ui.dp(activity, 64), Ui.dp(activity, 152))
+                }
+            } else {
+                FrameLayout.LayoutParams(Ui.dp(activity, 560), MATCH_PARENT, Gravity.TOP or Gravity.START).apply {
+                    setMargins(Ui.dp(activity, 64), Ui.dp(activity, CAPTIONS_TOP_DP), 0, Ui.dp(activity, 152))
+                }
             },
         )
         addView(
@@ -131,7 +153,12 @@ class CallPanel(
                 addView(duration, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
                     .apply { marginStart = Ui.dp(activity, 16) })
             })
-            addView(status, Ui.spaced(activity, top = 8))
+            addView(LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(voiceCue, LinearLayout.LayoutParams(Ui.dp(activity, 40), Ui.dp(activity, 40)))
+                addView(status, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                    .apply { marginStart = Ui.dp(activity, 12) })
+            }, Ui.spaced(activity, top = 8))
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Ui.dp(activity, 20) })
             addView(Ui.actions(activity, interrupt, again, hangUp), Ui.spaced(activity, top = 20))
         }
@@ -162,6 +189,9 @@ class CallPanel(
         captions.text = ""
         duration.text = ""
         lines.clear()
+        doneHere = false
+        videoCue.state = CueView.State.IDLE
+        voiceCue.state = CueView.State.IDLE
         museOpen = null
         exchange = TileExchange()
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -216,6 +246,9 @@ class CallPanel(
         }
         main.removeCallbacks(autoClose)
         main.removeCallbacks(tick)
+        main.removeCallbacks(backToListening)
+        videoCue.state = CueView.State.IDLE
+        voiceCue.state = CueView.State.IDLE
         showVideo(false)
         panel.visibility = View.GONE
         avatar.active = false
@@ -262,9 +295,46 @@ class CallPanel(
             ) else tr("$name\nYour turn", "$name\nÀ vous")
             is CallEvent.Words -> museSays(event)
             is CallEvent.Heard -> userSays(event)
-            is CallEvent.Ignored -> ignored(event)
+            is CallEvent.Ignored -> {
+                videoLabel.text = tr("$name\nI did not catch that", "$name\nJe n'ai pas compris")
+                ignored(event)
+            }
             is CallEvent.Local -> Unit
         }
+    }
+
+    private fun cue(state: CueView.State) {
+        main.removeCallbacks(backToListening)
+        (if (videoCall) videoCue else voiceCue).state = state
+        if (state == CueView.State.LOST) main.postDelayed(backToListening, LOST_SHOWN_MS)
+    }
+
+    /** What the drawing and the sounds say about each step of a call. */
+    private fun follow(event: CallEvent) {
+        when (event) {
+            CallEvent.Connected -> cue(CueView.State.LISTENING)
+            is CallEvent.Heard -> cue(if (event.final) CueView.State.THINKING else CueView.State.HEARING)
+            is CallEvent.Speaking -> {
+                cue(if (event.speaking) CueView.State.SPEAKING else CueView.State.LISTENING)
+                if (!event.speaking) sound(Chime::yourTurn)
+            }
+            is CallEvent.Ignored -> {
+                cue(CueView.State.LOST)
+                // Not again and again: a noisy room is often not understood.
+                val now = SystemClock.elapsedRealtime()
+                if (now - lostSoundAt >= LOST_SOUND_EVERY_MS) {
+                    lostSoundAt = now
+                    sound(Chime::lost)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun sound(play: () -> Unit) {
+        if (!videoCall || !settings.callSounds) return
+        call?.hush(SOUND_HUSH_MS)
+        play()
     }
 
     private fun museSays(event: CallEvent.Words) {
@@ -290,17 +360,38 @@ class CallPanel(
         render()
     }
 
-    /** Tiles take the upper left of the screen: the captions move below them. */
-    var tilesShown = false
+    /**
+     * How far down the tiles reach on the left, 0 without them: the captions move below, or give way when little
+     * room is left.
+     */
+    var tilesBottom = 0
         set(value) {
-            if (value && !field) call?.keepOpen()
+            if (value > 0 && field != value) call?.keepOpen()
             field = value
+            if (Ui.narrow(activity)) return
+            val top = maxOf(CAPTIONS_TOP_DP, value + 12)
             val margins = captionScroll.layoutParams as FrameLayout.LayoutParams
-            margins.topMargin = Ui.dp(activity, if (value) CAPTIONS_UNDER_TILES_DP else CAPTIONS_TOP_DP)
+            margins.topMargin = Ui.dp(activity, top)
             captionScroll.layoutParams = margins
+            captionScroll.visibility = if (top > CAPTIONS_LAST_DP) View.INVISIBLE else View.VISIBLE
         }
 
     private fun received(event: CallEvent) {
+        if (event is CallEvent.Local) {
+            // The Muse then drops the sentence, as it is not its to answer.
+            doneHere = true
+            cue(CueView.State.IDLE)
+            videoLabel.text = tr("$name\nDone", "$name\nC'est fait")
+            status.text = tr("Done", "C'est fait")
+            exchange.accept(event)
+            return
+        }
+        if (doneHere) {
+            // Only the words go on being written.
+            if (event is CallEvent.Heard) userSays(event)
+            return
+        }
+        follow(event)
         val request = exchange.accept(event)
         if (request != null && settings.callTiles && settings.screenAllowed) {
             // The tiles take a few seconds to come.
@@ -381,6 +472,9 @@ class CallPanel(
     }
 
     private fun stopped(message: String, closeAfterMillis: Long) {
+        main.removeCallbacks(backToListening)
+        videoCue.state = CueView.State.IDLE
+        voiceCue.state = CueView.State.IDLE
         if (videoLayer.visibility == View.VISIBLE) {
             showVideo(false)
             avatar.active = true

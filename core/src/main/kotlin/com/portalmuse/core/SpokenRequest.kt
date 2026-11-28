@@ -30,6 +30,13 @@ internal object SpokenRequest {
         return text.takeIf { it.length <= MAX_CHARS }
     }
 
+    /** True if [phrase] only calls the Muse, such as a wake word heard again: nothing has been asked yet. */
+    fun onlyCalls(phrase: String, museName: String?): Boolean {
+        val text = normalize(phrase, museName) ?: return false
+        val words = text.split(' ').filter { it.isNotEmpty() }
+        return words.size <= MAX_BEFORE && (words.isEmpty() || words.first() in CALLING || words.all { it in FILLERS })
+    }
+
     /** The request ending [text], if what precedes it is only a few words calling the Muse. */
     fun find(text: String, request: Regex): MatchResult? = request.find(text)?.takeIf { match ->
         val before = text.substring(0, match.range.first).split(' ').filter { it.isNotEmpty() }

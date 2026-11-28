@@ -1,6 +1,7 @@
 package com.portalmuse.gadget
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -11,7 +12,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import com.portalmuse.core.LightColor
 import com.portalmuse.core.Room
+import com.portalmuse.core.Scene
 import com.portalmuse.core.tr
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -25,6 +28,7 @@ class LightsPanel(private val activity: Activity, root: FrameLayout, private val
     private val idle = Runnable { close() }
     private val status = Ui.label(activity, 24f, Ui.MUTED)
     private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private var scenes = emptyList<Scene>()
     /** Only the answer to the latest reading is shown. */
     private var reading = 0
 
@@ -99,7 +103,17 @@ class LightsPanel(private val activity: Activity, root: FrameLayout, private val
             } catch (e: IOException) {
                 null
             }
-            main.post { if (asked == reading) show(rooms) }
+            val found = try {
+                if (rooms == null) emptyList() else HueCenter.scenes(activity)
+            } catch (e: IOException) {
+                emptyList()
+            }
+            main.post {
+                if (asked == reading) {
+                    scenes = found
+                    show(rooms)
+                }
+            }
         }
     }
 
@@ -116,38 +130,71 @@ class LightsPanel(private val activity: Activity, root: FrameLayout, private val
         for (room in rooms.orEmpty()) list.addView(row(room), Ui.spaced(activity, top = 12))
     }
 
+    /** On one line; upright, the name above its buttons. */
     private fun row(room: Room) = LinearLayout(activity).apply {
+        val narrow = Ui.narrow(activity)
+        orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        val name = Ui.label(activity, 30f).apply { text = room.name }
         addView(
-            Ui.label(activity, 30f).apply { text = room.name },
-            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+            name,
+            if (narrow) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
         )
+        val controls = if (narrow) LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL } else this
+        if (narrow) addView(controls, Ui.spaced(activity, top = 8))
+        controls.addView(button(tr("Mood", "Ambiance"), Ui.SURFACE) { choose(room) }, size(180))
         room.brightness?.let { level ->
-            addView(button("−", Ui.SURFACE) { order(room.name, true, (level - STEP).coerceAtLeast(1)) }, size(104))
-            addView(
+            controls.addView(
+                button("−", Ui.SURFACE) { order(room.name, true, (level - STEP).coerceAtLeast(1)) }, size(104),
+            )
+            controls.addView(
                 Ui.label(activity, 26f, Ui.MUTED).apply {
                     text = if (room.on) "$level %" else "–"
                     gravity = Gravity.CENTER
                 },
-                LinearLayout.LayoutParams(dp(120), WRAP_CONTENT),
+                LinearLayout.LayoutParams(dp(if (narrow) 90 else 120), WRAP_CONTENT),
             )
-            addView(button("+", Ui.SURFACE) { order(room.name, true, (level + STEP).coerceAtMost(100)) }, size(104))
+            controls.addView(
+                button("+", Ui.SURFACE) { order(room.name, true, (level + STEP).coerceAtMost(100)) }, size(104),
+            )
         }
-        addView(
+        controls.addView(
             button(
                 if (room.on) tr("On", "Allumé") else tr("Off", "Éteint"),
                 if (room.on) Ui.ACCENT else Ui.SURFACE,
             ) { order(room.name, !room.on, null) },
-            size(220),
+            size(if (narrow) 170 else 220),
         )
+    }
+
+    /** The scenes saved for the room, then the colours. */
+    private fun choose(room: Room) {
+        val mine = scenes.filter { it.roomId == room.id }
+        val names = mine.map { it.name } + LightColor.entries.map { it.label }
+        AlertDialog.Builder(activity, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle(room.name)
+            .setItems(names.toTypedArray()) { _, which ->
+                status.text = ""
+                if (which < mine.size) {
+                    HueCenter.scene(activity, mine[which].name, room.name)
+                    main.postDelayed({ if (isOpen) read() }, 1_500)
+                } else {
+                    HueCenter.change(activity, room.name, true, null, LightColor.entries[which - mine.size]) { done(it) }
+                }
+            }
+            .setNegativeButton(tr("Close", "Fermer"), null)
+            .show()
     }
 
     private fun order(room: String?, on: Boolean, brightness: Int?) {
         status.text = ""
-        HueCenter.change(activity, room, on, brightness) { ok ->
-            if (!isOpen) return@change
-            if (ok) read() else status.text = HueCenter.unreachable()
-        }
+        HueCenter.change(activity, room, on, brightness) { done(it) }
+    }
+
+    private fun done(ok: Boolean) {
+        if (!isOpen) return
+        if (ok) read() else status.text = HueCenter.unreachable()
     }
 
     private fun button(text: String, fill: Int, run: () -> Unit) =

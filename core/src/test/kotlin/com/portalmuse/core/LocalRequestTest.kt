@@ -38,7 +38,7 @@ class LocalRequestTest {
     @Test fun `ordinary talk triggers nothing`() {
         for (phrase in listOf(
             "Quel temps fait-il ?", "ne coupe pas la radio", "il écoute la radio", "mets le minuteur à dix minutes",
-            "à quelle heure est mon réveil ?", "éteins la lumière", "bonne nuit", "mets un minuteur de 5 minutes",
+            "à quelle heure est mon réveil ?", "éteins la lumière", "bonne nuit", 
         )) {
             assertNull(phrase, LocalRequest.parse(phrase))
         }

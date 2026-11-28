@@ -1,6 +1,8 @@
 package com.portalmuse.gadget
 
 import android.content.Context
+import com.portalmuse.core.TextSize
+import com.portalmuse.core.Theme
 import com.portalmuse.core.Identity
 import com.portalmuse.core.NightSettings
 import com.portalmuse.core.Shortcut
@@ -65,6 +67,11 @@ class Settings(context: Context) {
     fun tilesSession(): String = prefs.getString("tiles_session", null) ?: java.util.UUID.randomUUID().toString()
         .also { prefs.edit().putString("tiles_session", it).apply() }
 
+    /** Short sounds in video calls: your turn, not understood. */
+    var callSounds: Boolean
+        get() = prefs.getBoolean("call_sounds", true)
+        set(value) = prefs.edit().putBoolean("call_sounds", value).apply()
+
     /** After each answer in a call, the Portal asks Muse to show it as tiles. */
     var callTiles: Boolean
         get() = prefs.getBoolean("call_tiles", true)
@@ -114,6 +121,24 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putInt("photo_rotation", value).apply()
 
     /** Muse may use Bluetooth: off until the user chooses it. */
+    var theme: Theme
+        get() = Theme.byId(prefs.getString("theme", null))
+        set(value) = prefs.edit().putString("theme", value.id).apply()
+
+    var textSize: TextSize
+        get() = TextSize.byId(prefs.getString("text_size", null))
+        set(value) = prefs.edit().putString("text_size", value.id).apply()
+
+    /** The parts of the home page the owner turned off, by identifier. */
+    var hiddenWidgets: Set<String>
+        get() = prefs.getStringSet("hidden_widgets", null).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("hidden_widgets", value).apply()
+
+    /** The rooms whose lights have a button on the home page. */
+    var homeRooms: Set<String>
+        get() = prefs.getStringSet("home_rooms", null).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("home_rooms", value).apply()
+
     /** Whether Muse may switch the Hue lights, once a bridge is paired. */
     var lightsForMuse: Boolean
         get() = prefs.getBoolean("lights_for_muse", true)

@@ -6,6 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; media-src data:; connect-src https://api.open-meteo.com https://geocoding-api.open-meteo.com">
 <title>Portal Muse</title>
 <style>
+  /* The theme the owner chose; the background stays black, like the character's. */
+  :root { --surface: #1c1c1e; --accent: #3b82f6; --clock: #fff; --muted: #8e8e93; --scale: 1; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; }
   body { background: #000; color: #fff; font-family: sans-serif; user-select: none; }
@@ -17,9 +19,9 @@
   /* Black, with plenty of room. The bottom right corner is left to the app's call button. */
   main { height: 100%; display: flex; flex-direction: column; padding: 48px 64px 0; }
   .hero { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 40px; }
-  #time { font-size: min(17vw, 27vh); font-weight: 200; line-height: 0.95; letter-spacing: -0.03em;
+  #time { color: var(--clock); font-size: calc(min(17vw, 27vh) / var(--scale)); font-weight: 200; line-height: 0.95; letter-spacing: -0.03em;
           margin-left: -0.05em; font-variant-numeric: tabular-nums; }
-  #date { font-size: 32px; color: #8e8e93; margin-top: 12px; }
+  #date { font-size: 32px; color: var(--muted); margin-top: 12px; }
   #date::first-letter { text-transform: uppercase; }
 
   #now { display: block; text-align: left; margin-top: 28px; min-height: 64px; }
@@ -28,10 +30,32 @@
   #temperature { font-size: 44px; font-weight: 300; }
   #condition { font-size: 26px; color: #d1d1d6; }
   #details { font-size: 19px; color: #636366; margin-top: 8px; }
-  #choose { margin-top: 28px; min-height: 64px; font-size: 22px; color: #8e8e93; text-decoration: underline;
+  #choose { margin-top: 28px; min-height: 64px; font-size: 22px; color: var(--muted); text-decoration: underline;
             text-underline-offset: 6px; text-decoration-color: #3a3a3c; }
 
-  .muse { width: min(30vw, 46vh); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .muse { position: relative; width: min(30vw, 46vh); display: flex; flex-direction: column; align-items: center;
+          gap: 10px; }
+  /* The weather and the hour around the character: drawn over it, never touching it. */
+  #sky { position: absolute; left: -6%; right: -6%; top: 0; aspect-ratio: 1; pointer-events: none; overflow: hidden;
+         -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent); }
+  #sky i { position: absolute; display: block; animation: linear infinite; }
+  #sky .drop { top: -8%; width: 2px; height: 18px; background: linear-gradient(transparent, #9cc2ff);
+               animation-name: fall; }
+  #sky .flake { top: -6%; width: 6px; height: 6px; border-radius: 50%; background: #fff; animation-name: snow; }
+  #sky .star { width: 3px; height: 3px; border-radius: 50%; background: #fff; animation-name: twinkle;
+               animation-timing-function: ease-in-out; }
+  #sky.fog { background: linear-gradient(transparent 30%, rgba(200, 205, 220, 0.22)); }
+  #sky.storm { animation: flash 7s linear infinite; }
+  .sunny #sky { background: radial-gradient(circle at 72% 18%, rgba(255, 196, 90, 0.28), transparent 60%); }
+  .cold #sky { box-shadow: inset 0 0 80px rgba(110, 170, 255, 0.25); }
+  .night #avatar { filter: brightness(0.72) saturate(0.85); }
+  #greeting { font-size: 19px; color: #aeaeb2; text-align: center; }
+  @keyframes fall { to { transform: translate(-30px, 560px); } }
+  @keyframes snow { 50% { transform: translate(24px, 260px); } to { transform: translate(-10px, 540px); } }
+  @keyframes twinkle { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.9; } }
+  @keyframes flash { 0%, 92%, 96%, 100% { background-color: transparent; } 93%, 95% { background-color: rgba(220, 230, 255, 0.35); } }
+  /* Nothing moves behind a panel. */
+  .still #sky, .still #sky i { animation-play-state: paused; }
   /* The bottom of the video fades into black, so the character is not cut off sharply. */
   #avatar { width: 100%; aspect-ratio: 1; object-fit: cover;
             -webkit-mask-image: linear-gradient(#000 82%, transparent); }
@@ -39,23 +63,25 @@
 
   #days { display: grid; grid-template-columns: repeat(5, 1fr); min-height: 128px; }
   .day { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .day .name { font-size: 18px; color: #8e8e93; text-transform: capitalize; }
+  .day .name { font-size: 18px; color: var(--muted); text-transform: capitalize; }
   .day:first-child .name { color: #fff; }
   .day svg { width: 34px; height: 34px; color: #d1d1d6; }
   .day .range { font-size: 22px; }
   .day .low { color: #636366; margin-left: 10px; }
 
   #timers { display: flex; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
-  #timers button { display: flex; align-items: center; gap: 12px; background: #1c1c1e; border-radius: 32px;
-                   min-height: 64px; padding: 0 24px; font-size: 19px; color: #8e8e93; }
+  #timers button { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: 32px;
+                   min-height: 64px; padding: 0 24px; font-size: 19px; color: var(--muted); }
   #timers b { font-size: 32px; font-weight: 400; color: #fff; font-variant-numeric: tabular-nums; }
-  .has-timers #time { font-size: min(14vw, 21vh); }
+  .has-timers #time, .has-lights #time, .has-countdowns #time { font-size: calc(min(14vw, 21vh) / var(--scale)); }
+  .has-timers.has-lights #time, .has-timers.has-countdowns #time, .has-lights.has-countdowns #time {
+    font-size: calc(min(12vw, 17vh) / var(--scale)); }
   #chips { display: flex; gap: 12px; flex-wrap: wrap; }
   #chips:not(:empty) { margin-top: 20px; }
-  #chips button { background: #1c1c1e; border-radius: 32px; min-height: 64px; padding: 0 24px; font-size: 20px; }
+  #chips button { background: var(--surface); border-radius: 32px; min-height: 64px; padding: 0 24px; font-size: 20px; }
 
   #cards { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; min-height: 128px; }
-  .card { background: #1c1c1e; border-radius: 24px; padding: 8px 6px 8px 16px; display: flex; gap: 10px;
+  .card { background: var(--surface); border-radius: 24px; padding: 8px 6px 8px 16px; display: flex; gap: 10px;
           align-items: center; min-width: 0; height: 136px; }
   .card.important { box-shadow: inset 4px 0 0 #d9453d; }
   .card .icon { font-size: 28px; }
@@ -65,13 +91,29 @@
   .card b { font-size: 18px; font-weight: 600; -webkit-line-clamp: 2; }
   .card span { font-size: 14px; color: #aeaeb2; margin-top: 4px; -webkit-line-clamp: 4; }
   .card .touch { display: flex; flex-direction: column; gap: 4px; }
-  .card button { width: 44px; height: 52px; border-radius: 16px; color: #8e8e93; display: grid; place-items: center; }
+  .card button { width: 44px; height: 52px; border-radius: 16px; color: var(--muted); display: grid; place-items: center; }
   .card button svg { width: 22px; height: 22px; }
   .card button:active { background: #3a3a3c; }
 
+  #lights { display: flex; gap: 12px; flex-wrap: wrap; }
+  #lights:not(:empty) { margin-top: 20px; }
+  #lights button { background: var(--surface); border-radius: 32px; min-height: 64px; padding: 0 22px; font-size: 20px;
+                   color: var(--muted); }
+  #lights button.on { background: #f5c451; color: #000; }
+
+  #countdowns { display: flex; gap: 24px; flex-wrap: wrap; font-size: 20px; color: #aeaeb2; }
+  #countdowns:not(:empty) { margin-top: 18px; }
+  #countdowns b { color: #fff; font-weight: 600; margin-left: 8px; }
+
+  /* Widgets the owner turned off. */
+  .no-weather #now, .no-weather #choose, .no-forecast #days, .no-cards #cards, .no-shortcuts #shortcuts,
+  .no-greeting #greeting, .no-ambiance #sky, .no-avatar .muse #avatar, .no-countdowns #countdowns {
+    display: none !important; }
+  .no-ambiance.night #avatar { filter: none; }
+
   footer { height: 144px; display: flex; align-items: flex-end; padding-bottom: 52px; }
   #shortcuts { display: flex; gap: 12px; min-width: 0; max-width: calc(100% - 208px); }
-  #shortcuts button { background: #1c1c1e; border-radius: 32px; height: 64px; padding: 0 28px; font-size: 21px;
+  #shortcuts button { background: var(--surface); border-radius: 32px; height: 64px; padding: 0 28px; font-size: 21px;
                       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   #shortcuts button:active { background: #3a3a3c; }
   #status { position: fixed; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 12px; color: #48484a;
@@ -80,22 +122,24 @@
   #picker { position: fixed; inset: 0; background: #000; padding: 72px 8vw 24px; overflow: auto; z-index: 1; }
   #picker h1 { font-size: 32px; font-weight: 300; margin-bottom: 24px; }
   form { display: flex; gap: 12px; }
-  input { flex: 1; min-width: 0; background: #1c1c1e; border: 0; border-radius: 32px; outline: none;
+  input { flex: 1; min-width: 0; background: var(--surface); border: 0; border-radius: 32px; outline: none;
           padding: 16px 28px; font-size: 24px; user-select: text; }
-  .action { background: #1c1c1e; border-radius: 32px; padding: 0 28px; font-size: 21px; min-height: 64px; }
+  .action { background: var(--surface); border-radius: 32px; padding: 0 28px; font-size: 21px; min-height: 64px; }
   form .action { background: #fff; color: #000; }
   #results { display: flex; flex-direction: column; margin: 8px 0 16px; }
-  #results button { border-bottom: 1px solid #1c1c1e; padding: 18px 8px; text-align: left; font-size: 22px;
+  #results button { border-bottom: 1px solid var(--surface); padding: 18px 8px; text-align: left; font-size: 22px;
                     min-height: 64px; }
-  #message { font-size: 19px; color: #8e8e93; margin-top: 16px; }
+  #message { font-size: 19px; color: var(--muted); margin-top: 16px; }
   .buttons { display: flex; gap: 12px; margin-top: 8px; }
 
   @media (orientation: portrait) {
     .hero { flex-direction: column; justify-content: center; text-align: center; }
     #now { text-align: center; }
     .line { justify-content: center; }
-    #time { font-size: 28vw; }
+    #time { font-size: calc(28vw / var(--scale)); }
     .muse { width: 40vw; }
+    #timers, #chips, #lights, #countdowns { justify-content: center; }
+    #shortcuts button { padding: 0 14px; font-size: 17px; }
   }
 </style>
 </head>
@@ -112,9 +156,13 @@
       <button id="choose" type="button" hidden data-fr="Ajouter la météo">Add the weather</button>
       <div id="timers" hidden></div>
       <div id="chips"></div>
+      <div id="lights"></div>
+      <div id="countdowns"></div>
     </div>
     <div class="muse">
       <video id="avatar" hidden muted loop autoplay playsinline disableremoteplayback></video>
+      <div id="sky"></div>
+      <div id="greeting"></div>
       <div id="listening" hidden data-fr="Dites « Hey Muse »">Say “Hey Muse”</div>
     </div>
   </section>
@@ -241,6 +289,8 @@ function render(data, place) {
   byId("details").textContent = place.name + t(" · feels like ", " · ressenti ") + degrees(current.apparent_temperature) +
     t(" · wind ", " · vent ") + Math.round(current.wind_speed_10m) + " km/h";
   byId("now").hidden = false;
+  weatherNow = { code: current.weather_code, day: current.is_day === 1, temperature: current.temperature_2m };
+  ambiance();
 
   const daily = data.daily;
   byId("days").replaceChildren(...daily.time.map((iso, i) => {
@@ -260,6 +310,8 @@ async function refresh() {
   const mine = ++request;
   byId("choose").hidden = place !== null;
   if (!place) {
+    weatherNow = null;
+    ambiance();
     byId("now").hidden = true;
     byId("days").replaceChildren();
     byId("status").textContent = "";
@@ -342,6 +394,96 @@ byId("search").addEventListener("submit", async (event) => {
   }
 });
 
+// The greeting and the sky around the character follow the hour and the weather.
+let weatherNow = null;
+let drawnSky = "";
+function kindOf(code) {
+  if (code >= 95) return "storm";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
+  if (code === 45 || code === 48) return "fog";
+  return code <= 1 ? "clear" : "cloud";
+}
+
+function greeting(hour, kind, temperature) {
+  const hello = hour >= 5 && hour < 12 ? t("Good morning", "Bonjour")
+    : hour >= 12 && hour < 18 ? t("Good afternoon", "Bon après-midi")
+    : hour >= 18 && hour < 23 ? t("Good evening", "Bonsoir") : t("Good night", "Bonne nuit");
+  if (kind === null) return hello;
+  const word = kind === "rain" ? t("take an umbrella", "prenez un parapluie")
+    : kind === "storm" ? t("a storm is around", "il y a de l'orage")
+    : kind === "snow" ? t("it is snowing", "il neige")
+    : kind === "fog" ? t("careful, fog", "attention au brouillard")
+    : temperature <= 4 ? t("wrap up warm", "couvrez-vous bien")
+    : temperature >= 28 ? t("remember to drink", "pensez à boire") : "";
+  return word ? hello + " · " + word : hello;
+}
+
+function particles(kind, count, slow, fast) {
+  return Array.from({ length: count }, () => {
+    const dot = document.createElement("i");
+    dot.className = kind;
+    dot.style.left = Math.random() * 100 + "%";
+    if (kind === "star") dot.style.top = Math.random() * 55 + "%";
+    dot.style.animationDuration = slow + Math.random() * (fast - slow) + "s";
+    dot.style.animationDelay = -Math.random() * fast + "s";
+    return dot;
+  });
+}
+
+function ambiance() {
+  const hour = new Date().getHours();
+  const kind = weatherNow ? kindOf(weatherNow.code) : null;
+  const night = weatherNow ? !weatherNow.day : hour < 6 || hour >= 21;
+  byId("greeting").textContent = greeting(hour, kind, weatherNow ? weatherNow.temperature : null);
+  document.body.classList.toggle("night", night);
+  document.body.classList.toggle("sunny", kind === "clear" && !night);
+  document.body.classList.toggle("cold", weatherNow !== null && weatherNow.temperature <= 2);
+  const wanted = [kind, night].join();
+  if (wanted === drawnSky) return;
+  drawnSky = wanted;
+  const sky = byId("sky");
+  sky.className = kind === "fog" ? "fog" : kind === "storm" ? "storm" : "";
+  sky.replaceChildren(...(
+    kind === "rain" || kind === "storm" ? particles("drop", 34, 0.7, 1.4)
+      : kind === "snow" ? particles("flake", 28, 5, 11)
+      : kind === "clear" && night ? particles("star", 22, 2, 6) : []));
+}
+setInterval(ambiance, 60000);
+
+// Widgets: what the owner chose to show.
+const WIDGETS = ["weather", "forecast", "cards", "shortcuts", "greeting", "ambiance", "avatar", "countdowns"];
+let cardCount = 0;
+function daysShown() {
+  byId("days").hidden = cardCount > 0 && !document.body.classList.contains("no-cards");
+}
+window.setLayout = (shown) => {
+  for (const name of WIDGETS) document.body.classList.toggle("no-" + name, shown[name] === false);
+  daysShown();
+};
+window.setTheme = (theme) => {
+  const root = document.documentElement.style;
+  for (const name of ["surface", "accent", "clock", "muted"]) root.setProperty("--" + name, theme[name]);
+  root.setProperty("--scale", String(theme.scale));
+};
+window.setCountdowns = (list) => {
+  byId("countdowns").replaceChildren(...list.map((date) => {
+    const line = element("div", "", date.name);
+    line.append(element("b", "", date.left));
+    return line;
+  }));
+  document.body.classList.toggle("has-countdowns", list.length > 0);
+};
+window.setLights = (list) => {
+  byId("lights").replaceChildren(...list.map((room, index) => {
+    const button = element("button", room.on ? "on" : "", room.name);
+    button.type = "button";
+    button.addEventListener("click", () => { location.href = "portal-light:" + index; });
+    return button;
+  }));
+  document.body.classList.toggle("has-lights", list.length > 0);
+};
+
 // Timers: the countdown is shown here, a touch asks the app to cancel.
 let timers = [];
 function drawTimers() {
@@ -406,7 +548,8 @@ window.setCards = (list) => {
     return node;
   }));
   box.hidden = list.length === 0;
-  byId("days").hidden = list.length > 0;
+  cardCount = list.length;
+  daysShown();
 };
 
 // Called by the app, which provides the avatar and the quick action buttons. A touch is reported to it
@@ -431,6 +574,7 @@ window.setAvatar = (image, video) => {
   if (video) node.play().catch(() => {});
 };
 window.pauseAvatar = (paused) => {
+  document.body.classList.toggle("still", paused);
   const node = byId("avatar");
   if (!node.getAttribute("src")) return;
   if (paused) node.pause();
@@ -446,6 +590,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
 window.addEventListener("online", refresh);
 
 tick();
+ambiance();
 refresh();
 </script>
 </body>

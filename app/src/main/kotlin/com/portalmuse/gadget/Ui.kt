@@ -19,18 +19,32 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.portalmuse.core.Theme
 
 /** Small elements shared by the panels laid over the kiosk: black, grey and three colors. */
 object Ui {
     /** Black, like the background of the dark version of the avatar. */
     const val PANEL = 0xFF000000.toInt()
-    const val SURFACE = 0xFF1C1C1E.toInt()
-    const val MUTED = 0xFF8E8E93.toInt()
+    /** These follow the theme: set before the screen is built. */
+    var SURFACE = 0xFF1C1C1E.toInt()
+        private set
+    var MUTED = 0xFF8E8E93.toInt()
+        private set
     const val FAINT = 0xFF55555A.toInt()
-    const val ACCENT = 0xFF3B82F6.toInt()
+    var ACCENT = 0xFF3B82F6.toInt()
+        private set
     const val CALL = 0xFF2F9E5B.toInt()
     const val DANGER = 0xFFD9453D.toInt()
     private const val BUTTON_DP = 80
+
+    fun apply(theme: Theme) {
+        SURFACE = Color.parseColor(theme.surface)
+        MUTED = Color.parseColor(theme.muted)
+        ACCENT = Color.parseColor(theme.accent)
+    }
+
+    /** True on a screen too narrow for the usual side by side layouts: the Portal held upright. */
+    fun narrow(context: Context) = context.resources.configuration.screenWidthDp < 1_000
 
     fun dp(context: Context, value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
@@ -76,13 +90,19 @@ object Ui {
      */
     fun stage(context: Context, avatar: AvatarView, column: LinearLayout, close: View) = FrameLayout(context).apply {
         val row = LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
             column.setPadding(dp(context, 64), dp(context, 56), dp(context, 64), dp(context, 40))
-            addView(column, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-            addView(
-                avatar,
-                LinearLayout.LayoutParams(dp(context, 400), dp(context, 400)).apply { marginEnd = dp(context, 48) },
-            )
+            val picture = LinearLayout.LayoutParams(dp(context, 400), dp(context, 400))
+            if (narrow(context)) {
+                // Upright: the avatar above the words.
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(avatar, picture.apply { topMargin = dp(context, 96) })
+                addView(column, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            } else {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(column, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                addView(avatar, picture.apply { marginEnd = dp(context, 48) })
+            }
         }
         addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // Without an avatar the column takes the whole width: the cross stays above the margin.

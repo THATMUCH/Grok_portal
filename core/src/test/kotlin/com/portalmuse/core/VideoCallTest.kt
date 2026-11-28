@@ -298,6 +298,14 @@ class VideoCallTest {
         assertEquals(CallResult.Ended(CallEnd.IDLE), start(heard("Quel temps fait-il ?"), idle = 1_500, level = 20).result())
     }
 
+    @Test fun goodNightAsTheFirstWordsIsCarriedOutByTheDevice() {
+        edge.speak = false
+        val events = LinkedBlockingQueue<CallEvent>()
+        val result = start(heard("Bonne nuit."), level = 20, onEvent = events::add).result()
+        assertEquals(CallResult.Ended(CallEnd.DONE_HERE), result)
+        assertTrue(CallEvent.Local(LocalRequest.RunRoutine(Routine.NIGHT)) in events)
+    }
+
     @Test fun aVolumeRequestEndsTheVideoCallWithoutPlayingTheReply() {
         edge.speak = false
         assertEquals(CallResult.Ended(CallEnd.DONE_HERE), start(heard("Baisse le son."), level = 20).result())

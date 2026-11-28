@@ -63,8 +63,9 @@ class QuestionPanel(private val activity: Activity, root: FrameLayout, private v
             addView(remaining, Ui.spaced(activity, top = 12))
             val row = LinearLayout(activity).apply {
                 gravity = Gravity.CENTER
-                addView(reject, LinearLayout.LayoutParams(dp(400), dp(96)))
-                addView(approve, LinearLayout.LayoutParams(dp(400), dp(96)).apply { marginStart = dp(24) })
+                val wide = if (Ui.narrow(activity)) 280 else 400
+                addView(reject, LinearLayout.LayoutParams(dp(wide), dp(96)))
+                addView(approve, LinearLayout.LayoutParams(dp(wide), dp(96)).apply { marginStart = dp(24) })
             }
             addView(row, Ui.spaced(activity, top = 20, height = WRAP_CONTENT))
         }

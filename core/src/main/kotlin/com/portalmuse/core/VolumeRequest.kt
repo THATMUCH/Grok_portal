@@ -16,7 +16,7 @@ sealed class VolumeRequest {
             "soixante" to 60, "soixante dix" to 70, "quatre vingt" to 80, "quatre vingts" to 80,
             "quatre vingt dix" to 90, "cent" to 100,
         )
-        private val NUMBER = "(\\d{1,3}|" + WORDS.keys.sortedByDescending { it.length }.joinToString("|") + ")"
+        internal val NUMBER = "(\\d{1,3}|" + WORDS.keys.sortedByDescending { it.length }.joinToString("|") + ")"
         private val MENTION = Regex("(?<![\\p{L}])(son|volume|fort|sound|louder|quieter)(?![\\p{L}])")
 
         private const val SOUND = "(?:le |ton )?(?:son|volume)(?: de ta voix)?"
@@ -44,6 +44,9 @@ sealed class VolumeRequest {
             "(?:turn )?$EN_SOUND down", "turn down $EN_SOUND", "turn it down",
             "(?:speak )?$EN_SOME(?:quieter|softer)",
         )
+
+        /** A number as said or written. */
+        internal fun number(said: String): Int? = said.toIntOrNull() ?: WORDS[said]
 
         /** True if the sentence talks about loudness: said in the logs when no request was recognized. */
         fun mentions(phrase: String) = MENTION.containsMatchIn(phrase.lowercase())

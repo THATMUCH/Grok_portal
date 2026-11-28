@@ -15,18 +15,30 @@ messages the app sends to your Muse. More languages are a
 
 ## Screenshots
 
-Taken on a Portal 10" (1280 × 800), French interface, with demo content: sample city, timer,
-messages and suggestions, and a plain blue orb where your Muse's avatar appears.
+Taken on a Portal 10" (1280 × 800) with demonstration data. The little robot is a placeholder drawn for these
+pictures: on your device you see your own Muse. The interface is in French on a French device.
 
-![Home screen: clock, weather, a running timer, quick actions and the call button](docs/screenshots/home.png)
+![Home screen: clock, weather effects, light buttons, counted days and the call button](docs/screenshots/home.png)
 
-| Written conversation | A request to approve |
+| In a call, with tiles | In a call |
 |---|---|
-| ![A written reply next to the avatar](docs/screenshots/conversation.png) | ![A question from Muse with Reject and Approve buttons](docs/screenshots/approval.png) |
+| ![A video call with weather tiles and the words written on screen](docs/screenshots/call-tiles.png) | ![A video call with captions](docs/screenshots/call.png) |
 
-| Feed | More |
+| Tiles of many kinds | A schedule as a list |
 |---|---|
-| ![A feed of two suggestions](docs/screenshots/feed.png) | ![Menu with Feed, Messages, Photo and Apps](docs/screenshots/more.png) |
+| ![Tiles with colours, a curve and a progress bar](docs/screenshots/tiles.png) | ![A day's appointments as a list](docs/screenshots/agenda.png) |
+
+| Recipe, step by step | Philips Hue lights |
+|---|---|
+| ![A recipe with ingredients, the current step and a timer button](docs/screenshots/recipe.png) | ![Rooms with mood, brightness and on or off buttons](docs/screenshots/lights.png) |
+
+| Cards from your Muse | Another theme |
+|---|---|
+| ![Cards for an appointment, a parcel and a shopping list](docs/screenshots/cards.png) | ![The home screen in midnight blue](docs/screenshots/theme.png) |
+
+| More | Held upright |
+|---|---|
+| ![Menu with feed, messages, photo, radio, lights, routines, recipe and apps](docs/screenshots/more.png) | <img src="docs/screenshots/portrait.png" alt="The home screen in portrait" width="260"> |
 
 ## What it does
 
@@ -47,6 +59,15 @@ messages and suggestions, and a plain blue orb where your Muse's avatar appears.
 - **Tiles during calls**: after each answer, your Muse is asked to show its facts (a forecast, times,
   figures) as large tiles beside it. This sends one message per answer, with the question and the answer, in a
   conversation of its own; it can be turned off under **Voice and calls**. The tiles leave when the call ends.
+- **Routines**: "good morning", "good night" and "I'm leaving" set lights, radio and screen at once and ask
+  your Muse for a few tiles. Say "bonjour la maison", "bonne nuit la maison", "je pars" (or "good morning
+  house", "I'm leaving"), or use **More > Routines**. "Bonne nuit" or "good night" alone also runs the night
+  routine when it is the first thing said in a call.
+- **Recipes** one step at a time ("étape suivante", "next step"), with a timer button.
+- **Counted dates and birthdays** on the home page.
+- **A home page of your own**: choose its widgets, a greeting and weather effects around your Muse, light
+  buttons, a colour theme, the text size; it also works with the Portal held upright.
+- **In calls**, a small drawing and short sounds tell when it listens, thinks, speaks or did not understand.
 - **Wake-up alarms and radio**: alarms ring with a station or beeps; a fixed list of public streams.
 - **Philips Hue lights** (once you pair your bridge): switch and dim rooms on screen, by voice during a
   call, or by asking your Muse.
@@ -69,7 +90,10 @@ messages and suggestions, and a plain blue orb where your Muse's avatar appears.
 | Philips Hue: switching and dimming on screen and by Muse | New: unit tests only |
 | A wake phrase of your own, in French | Tried on a real device |
 | What is said written on screen during video calls | New: unit tests only |
-| Updating from a GitHub release | New: unit tests only |
+| Updating from a GitHub release | Refused by the Portal 10": its app verifier rejects the signature |
+| New screens: kinds of tiles, recipe, counted dates, theme, upright layout, moods list | Shown on a real device with sample data |
+| Spoken timers, alarms, light moods, colours and brightness | Tried on a real device |
+| Routines, recipe steps by voice, call sounds | New: unit tests only |
 | Tiles during calls | Tried on a real device; they follow the answer by about 15 s |
 | A wake phrase in another language | Never tried |
 | Web page hand-off, send to phone, alarms, voice requests other than volume and lights | New: unit tests only |
@@ -119,6 +143,10 @@ adb shell monkey -p com.portalmuse.gadget -c android.intent.category.LAUNCHER 1
 
 ## Updating without a cable
 
+> **Not on a Portal 10".** Tried there: Meta's app verifier refuses any install asked by an app that is not
+> signed with one of Meta's certificates ("App certificate rejected"). Update with `adb install -r` instead.
+> The project does not try to get around it.
+
 **Update the app** in the maintenance menu looks at the latest
 [release](https://github.com/ThatMuch/Muse_portal/releases) of the repository, downloads it and asks the Portal
 to install it. The first time, you allow Portal Muse to install apps; the Portal asks you to confirm every
@@ -159,8 +187,8 @@ Open the **maintenance menu** by holding the bottom left corner for 2 seconds.
 ## Using it
 
 The home screen has your quick actions, a **More** button (feed, messages, photo, apps) and the call
-button. The menu has eight sections: voice and calls, what Muse may do, screen, Philips Hue lights,
-Muse connection, update, information, and quit.
+button. The menu has nine sections: voice and calls, what Muse may do, screen, Philips Hue lights,
+routines, Muse connection, update, information, and quit.
 
 For the lights, choose **Philips Hue lights > Pair the Hue bridge**, then press the round button on the
 bridge. A **Lights** tile then appears under **More**.
@@ -175,7 +203,10 @@ bridge. A **Lights** tile then appears under **More**.
 | `display.notify`, `display.ask` | Banner; approve / reject buttons | screen |
 | `home.set_cards`, `display.open_url` | Cards (home and idle screen); a public https web page | screen |
 | `alarm.*`, `radio.*` | Wake-up alarms; radio from a fixed list | always |
-| `display.tiles` | Up to six large tiles, beside Muse during a call | screen |
+| `display.tiles` | Large tiles or a list beside Muse: colours, curves, progress, pictures | screen |
+| `display.recipe` | A recipe followed step by step | screen |
+| `countdown.set`, `list`, `remove` | Days left before dates and birthdays | screen |
+| `routine.run` | Good morning, good night, leaving | always (lights only if allowed) |
 | `lights.list`, `lights.set` | Hue rooms: on, off, brightness | once a bridge is paired; can be refused |
 | `display.night_mode`, `home.set_shortcuts`, `frame.set_photos` | Night, quick actions, photo frame | screen |
 | `feed.set`, `apps.*` | Feed page; small touch apps | screen |

@@ -1,7 +1,15 @@
 package com.portalmuse.gadget
 
+import com.portalmuse.core.Countdown
+import com.portalmuse.core.RecipeMove
+import com.portalmuse.core.Room
+import com.portalmuse.core.Routine
+import com.portalmuse.core.Widget
 import com.portalmuse.core.TileSet
 import com.portalmuse.core.Stations
+import android.content.res.Configuration
+import android.content.Context
+import android.graphics.Bitmap
 import android.app.AlertDialog
 import com.portalmuse.core.tr
 import android.Manifest
@@ -41,6 +49,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -56,6 +65,9 @@ private const val SHORTCUT_SCHEME = "portal-shortcut"
 private const val TIMER_SCHEME = "portal-timer"
 private const val CARD_SCHEME = "portal-card"
 private const val CHIP_SCHEME = "portal-chip"
+private const val LIGHT_SCHEME = "portal-light"
+/** How often the home page asks the bridge for the state of its buttons. */
+private const val HOME_LIGHTS_MS = 30_000L
 private const val NEWS_IDLE_MINUTES = 5
 private const val NEWS_FROM_FEED = 4
 private const val CHIP_ALARMS = 2
@@ -64,6 +76,7 @@ private const val CHIP_ALARMS = 2
 class KioskActivity : Activity(), ScreenPresenter {
     private lateinit var settings: Settings
     private lateinit var menu: MaintenanceMenu
+    private var orientationShown = 0
     private lateinit var conversation: ConversationPanel
     private lateinit var phone: CallPanel
     private lateinit var wakeHint: TextView
@@ -79,6 +92,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     private lateinit var wakeUp: AlarmPanel
     private lateinit var lights: LightsPanel
     private lateinit var tiles: TilesPanel
+    private lateinit var recipe: RecipePanel
     private var calling = false
     private lateinit var page: WebPanel
     private lateinit var notices: Notices
@@ -92,10 +106,17 @@ class KioskActivity : Activity(), ScreenPresenter {
         override fun run() {
             refreshAmbience()
             if (::phone.isInitialized && !phone.isOpen && !conversation.isOpen) Proactive.check(this@KioskActivity)
+            if (SystemClock.elapsedRealtime() - homeLightsAt >= HOME_LIGHTS_MS) showLightsOnHome()
+            // A new day changes the count.
+            if (countedOn != LocalDate.now()) showCountdownsOnHome()
             handler.postDelayed(this, TICK_MS)
         }
     }
     private var listener: WakeListener? = null
+    private var countedOn: LocalDate? = null
+    /** The rooms behind the home page's light buttons, in their order. */
+    private var homeLights = emptyList<Room>()
+    private var homeLightsAt = 0L
     private var resumed = false
     private val avatarChanged: () -> Unit = {
         showAvatarOnHome()
@@ -125,6 +146,8 @@ class KioskActivity : Activity(), ScreenPresenter {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
+        Ui.apply(settings.theme)
+        orientationShown = resources.configuration.orientation
         web = createWebView()
         errorBanner = banner(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         pairingBanner = banner(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -161,6 +184,7 @@ class KioskActivity : Activity(), ScreenPresenter {
         }
         alarm = TimerPanel(this, root) { panelsChanged() }
         lights = LightsPanel(this, root) { panelsChanged() }
+        recipe = RecipePanel(this, root) { panelsChanged() }
         tiles = TilesPanel(this, root) { panelsChanged() }
         wakeUp = AlarmPanel(this, root) { panelsChanged() }
         notices = Notices(this, root) { refreshAmbience() }
@@ -189,6 +213,29 @@ class KioskActivity : Activity(), ScreenPresenter {
         // The service keeps the Muse session, even after leaving the kiosk.
         startForegroundService(Intent(this, GadgetService::class.java).setAction(GadgetService.ACTION_CONNECT))
         loadDashboard()
+    }
+
+    /** The text size the owner chose, for every text drawn by the app. */
+    override fun attachBaseContext(base: Context) {
+        val configuration = Configuration(base.resources.configuration)
+        configuration.fontScale = Settings(base).textSize.scale
+        super.attachBaseContext(base.createConfigurationContext(configuration))
+    }
+
+    /** Turned upright or back: the screens are built again, unless a call or a conversation is going on. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation != orientationShown && ::phone.isInitialized && !phone.isOpen && !conversation.isOpen) {
+            recreate()
+        }
+    }
+
+    private fun showThemeOnHome() {
+        if (!::web.isInitialized || web.url != Settings.WELCOME_URL) return
+        val theme = settings.theme
+        val colors = JSONObject().put("surface", theme.surface).put("accent", theme.accent)
+            .put("clock", theme.clock).put("muted", theme.muted).put("scale", settings.textSize.scale.toDouble())
+        web.evaluateJavascript("window.setTheme && window.setTheme($colors)", null)
     }
 
     override fun onStart() {
@@ -242,6 +289,9 @@ class KioskActivity : Activity(), ScreenPresenter {
         timersChanged()
         alarmsChanged()
         showCardsOnHome()
+        showLayoutOnHome()
+        showCountdownsOnHome()
+        showLightsOnHome()
         ticker.run()
     }
 
@@ -324,7 +374,7 @@ class KioskActivity : Activity(), ScreenPresenter {
         calling = phone.isOpen
         if (changed) tiles.close()
         tiles.overCall = phone.isOpen
-        phone.tilesShown = tiles.isOpen && phone.isOpen
+        phone.tilesBottom = if (tiles.isOpen && phone.isOpen) tiles.bottomDp else 0
         shown.bottomRoom = conversation.isOpen || phone.isOpen
         apps.bottomRoom = conversation.isOpen || phone.isOpen
         page.bottomRoom = conversation.isOpen || phone.isOpen
@@ -337,7 +387,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     /** A panel asks for attention: no photo frame and no dimming. */
     private fun busy() =
         phone.isOpen || conversation.isOpen || shown.isOpen || questions.isOpen || photos.isOpen || apps.isOpen ||
-            feed.isOpen || hub.isOpen || alarm.isOpen || wakeUp.isOpen || page.isOpen || lights.isOpen || tiles.isOpen || PairingStatus.open
+            feed.isOpen || hub.isOpen || alarm.isOpen || wakeUp.isOpen || page.isOpen || lights.isOpen || tiles.isOpen || recipe.isOpen || PairingStatus.open
 
     /** Applies night mode and opens or closes the photo frame, depending on the time and inactivity. */
     private fun refreshAmbience() {
@@ -375,9 +425,24 @@ class KioskActivity : Activity(), ScreenPresenter {
         return cards + suggestions
     }
 
+    /** Shows the exchange when it can; during a call or a conversation the message leaves quietly. */
+    private fun toPhone(message: String) {
+        if (!conversation.isOpen && !phone.isOpen) return conversation.sendShortcut(message)
+        val chat = MuseSession.chat(settings.chatSession())
+            ?: return Toast.makeText(this, tr("Muse is unreachable.", "Muse est injoignable."), Toast.LENGTH_LONG).show()
+        Toast.makeText(this, tr("Sending to your phone…", "Envoi vers votre téléphone…"), Toast.LENGTH_LONG).show()
+        thread(name = "to-phone") {
+            try {
+                chat.sendText(message)
+            } catch (e: IOException) {
+                Log.w(TAG, "to phone: failed (${e.javaClass.simpleName})")
+            }
+        }
+    }
+
     private fun sendShownToPhone(heading: String?) {
         val what = heading?.let { tr(" (“$it”)", " (« $it »)") }.orEmpty()
-        conversation.sendShortcut(
+        toPhone(
             tr(
                 "Send to our conversation, so that I have it on my phone, what you just showed on the Portal$what.",
                 "Envoie dans notre conversation, pour que je l'aie sur mon téléphone, ce que tu viens d'afficher sur le Portal$what.",
@@ -386,7 +451,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     }
 
     private fun sendLinkToPhone(url: String) {
-        conversation.sendShortcut(
+        toPhone(
             tr(
                 "Give me this link in our conversation, to open it on my phone: $url",
                 "Donne-moi ce lien dans notre conversation, pour l'ouvrir sur mon téléphone : $url",
@@ -404,6 +469,60 @@ class KioskActivity : Activity(), ScreenPresenter {
             },
         )
         web.evaluateJavascript("window.setCards && window.setCards($list)", null)
+    }
+
+    /** The next three counted dates. */
+    private fun showCountdownsOnHome() {
+        if (!::web.isInitialized || web.url != Settings.WELCOME_URL) return
+        val today = LocalDate.now()
+        val soon = Countdown.upcoming(CountdownStore.load(this), today).take(3)
+        val list = JSONArray(
+            soon.map { JSONObject().put("name", it.name).put("left", Countdown.label(it.daysLeft(today))) },
+        )
+        countedOn = today
+        web.evaluateJavascript("window.setCountdowns && window.setCountdowns($list)", null)
+    }
+
+    private fun showLayoutOnHome() {
+        if (!::web.isInitialized || web.url != Settings.WELCOME_URL) return
+        val hidden = settings.hiddenWidgets
+        val shown = JSONObject()
+        for (widget in Widget.entries) shown.put(widget.id, widget.id !in hidden)
+        web.evaluateJavascript("window.setLayout && window.setLayout($shown)", null)
+    }
+
+    /** The buttons of the chosen rooms, with their state as the bridge tells it. */
+    private fun showLightsOnHome() {
+        if (!::web.isInitialized || web.url != Settings.WELCOME_URL) return
+        homeLightsAt = SystemClock.elapsedRealtime()
+        val chosen = settings.homeRooms
+        if (chosen.isEmpty() || !HueCenter.paired(this)) return drawHomeLights(emptyList())
+        thread(name = "home-lights") {
+            val rooms = try {
+                HueCenter.rooms(applicationContext).filter { it.name in chosen }
+            } catch (e: IOException) {
+                emptyList()
+            }
+            web.post { if (web.url == Settings.WELCOME_URL) drawHomeLights(rooms) }
+        }
+    }
+
+    private fun drawHomeLights(rooms: List<Room>) {
+        homeLights = rooms
+        val list = JSONArray(rooms.map { JSONObject().put("name", it.name).put("on", it.on) })
+        web.evaluateJavascript("window.setLights && window.setLights($list)", null)
+    }
+
+    private fun lightTouched(position: Int) {
+        val room = homeLights.getOrNull(position) ?: return
+        // Shown at once; read again if the order fails.
+        drawHomeLights(homeLights.map { if (it == room) it.copy(on = !it.on) else it })
+        HueCenter.change(this, room.name, !room.on, null) { ok ->
+            if (!ok) {
+                Toast.makeText(this, HueCenter.unreachable(), Toast.LENGTH_LONG).show()
+                showLightsOnHome()
+            }
+        }
     }
 
     /** The radio that plays and the next alarms, each removed with a touch. */
@@ -456,6 +575,16 @@ class KioskActivity : Activity(), ScreenPresenter {
         showChipsOnHome()
     }
 
+    private fun chooseRoutine() {
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Routines")
+            .setItems(Routine.entries.map { it.label }.toTypedArray()) { _, which ->
+                Routines.run(this, Routine.entries[which])
+            }
+            .setNegativeButton(tr("Close", "Fermer"), null)
+            .show()
+    }
+
     private fun chooseRadio() {
         val playing = RadioCenter.station
         val names = Stations.ALL.map { it.name } + listOfNotNull(playing?.let { tr("Stop the radio", "Arrêter la radio") })
@@ -469,10 +598,17 @@ class KioskActivity : Activity(), ScreenPresenter {
             .show()
     }
 
-    override fun showTiles(set: TileSet) {
+    override fun showRecipe() {
+        photoFrame.close()
+        recipe.open()
+    }
+
+    override fun moveRecipe(move: RecipeMove) = recipe.move(move)
+
+    override fun showTiles(set: TileSet, pictures: Map<Int, Bitmap>) {
         photoFrame.close()
         tiles.overCall = phone.isOpen
-        tiles.show(set)
+        tiles.show(set, pictures)
     }
 
     override fun openUrl(url: String, title: String?) {
@@ -492,6 +628,10 @@ class KioskActivity : Activity(), ScreenPresenter {
             add(HubPanel.Tile(R.drawable.ic_radio, "Radio", ::chooseRadio))
             if (HueCenter.paired(this@KioskActivity)) {
                 add(HubPanel.Tile(R.drawable.ic_light, tr("Lights", "Lumières")) { lights.open() })
+            }
+            add(HubPanel.Tile(R.drawable.ic_routine, "Routines", ::chooseRoutine))
+            if (settings.screenAllowed && Recipes.load(this@KioskActivity) != null) {
+                add(HubPanel.Tile(R.drawable.ic_recipe, tr("Recipe", "Recette")) { recipe.open() })
             }
             if (settings.screenAllowed && AppStore.list(this@KioskActivity).isNotEmpty()) {
                 add(HubPanel.Tile(R.drawable.ic_apps, tr("Apps", "Applications")) { apps.showList() })
@@ -569,6 +709,9 @@ class KioskActivity : Activity(), ScreenPresenter {
         conversation.refresh()
         showShortcutsOnHome()
         showCardsOnHome()
+        showLayoutOnHome()
+        showCountdownsOnHome()
+        showLightsOnHome()
         feed.refresh()
         refreshAmbience()
     }
@@ -680,6 +823,7 @@ class KioskActivity : Activity(), ScreenPresenter {
             hub.isOpen -> hub.close()
             lights.isOpen -> lights.close()
             tiles.isOpen -> tiles.close()
+            recipe.isOpen -> recipe.close()
             photoFrame.isOpen -> photoFrame.close()
             shown.isOpen -> shown.close()
             phone.isOpen -> phone.close()
@@ -755,6 +899,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView() = WebView(this).apply {
         setBackgroundColor(Color.BLACK)
+        settings.textZoom = (this@KioskActivity.settings.textSize.scale * 100).toInt()
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
@@ -776,6 +921,12 @@ class KioskActivity : Activity(), ScreenPresenter {
                     if (view.url == Settings.WELCOME_URL) {
                         val target = request.url.schemeSpecificPart
                         if (request.url.scheme == CARD_SCHEME) cardTouched(target) else chipTouched(target)
+                    }
+                    return true
+                }
+                if (request.url.scheme == LIGHT_SCHEME) {
+                    if (view.url == Settings.WELCOME_URL) {
+                        request.url.schemeSpecificPart.toIntOrNull()?.let(::lightTouched)
                     }
                     return true
                 }
@@ -805,6 +956,11 @@ class KioskActivity : Activity(), ScreenPresenter {
                 showTimersOnHome()
                 showCardsOnHome()
                 showChipsOnHome()
+                showThemeOnHome()
+                showLayoutOnHome()
+                showCountdownsOnHome()
+        showCountdownsOnHome()
+                showLightsOnHome()
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

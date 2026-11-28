@@ -1,5 +1,10 @@
 package com.portalmuse.gadget
 
+import com.portalmuse.core.Recipe
+import com.portalmuse.core.RecipeHost
+import com.portalmuse.core.RecipeMove
+import com.portalmuse.core.Routine
+import com.portalmuse.core.RoutineHost
 import com.portalmuse.core.Station
 import com.portalmuse.core.TileHost
 import com.portalmuse.core.TileSet
@@ -21,6 +26,8 @@ import com.portalmuse.core.AskResult
 import com.portalmuse.core.AssistantHost
 import com.portalmuse.core.AvatarClient
 import com.portalmuse.core.CameraHost
+import com.portalmuse.core.Countdown
+import com.portalmuse.core.CountdownHost
 import com.portalmuse.core.FeedHost
 import com.portalmuse.core.FeedItem
 import com.portalmuse.core.HomeHost
@@ -63,7 +70,12 @@ interface ScreenPresenter {
 
     fun openUrl(url: String, title: String?)
 
-    fun showTiles(set: TileSet)
+    /** [pictures]: those of the tiles that have one, by position. */
+    fun showTiles(set: TileSet, pictures: Map<Int, Bitmap>)
+
+    fun showRecipe()
+
+    fun moveRecipe(move: RecipeMove)
 
     /** False if the app does not exist. */
     fun openApp(name: String): Boolean
@@ -78,7 +90,7 @@ interface ScreenPresenter {
 /** Connects the commands received from Muse to the kiosk, when it is on screen, and to the settings. */
 class ScreenBridge(context: Context) :
     ScreenHost, AssistantHost, CameraHost, HomeHost, AppHost, FeedHost, CardHost, HandoffHost, AlarmHost, RadioHost,
-    TileHost {
+    TileHost, RoutineHost, RecipeHost, CountdownHost {
     private val context = context.applicationContext
     private val settings = Settings(this.context)
     private val log: (String) -> Unit = { Log.i(TAG, "screen: $it") }
@@ -206,11 +218,34 @@ class ScreenBridge(context: Context) :
         true
     }
 
-    override fun showTiles(set: TileSet) = onScreen {
-        log("tiles: ${set.tiles.size}")
-        it.showTiles(set)
-        true
+    override fun showTiles(set: TileSet): Boolean {
+        // Fetched here, off the main thread; a picture that fails leaves its tile without it.
+        val pictures = set.tiles.mapIndexedNotNull { index, tile ->
+            tile.image?.let { address -> bitmap(PictureSource.Web(address))?.let { index to it } }
+        }.toMap()
+        return onScreen {
+            log("tiles: ${set.tiles.size}")
+            it.showTiles(set, pictures)
+            true
+        }
     }
+
+    override fun countdowns() = CountdownStore.load(context)
+
+    override fun setCountdown(countdown: Countdown) = CountdownStore.set(context, countdown).also { if (it) changed() }
+
+    override fun removeCountdown(name: String) = CountdownStore.remove(context, name).also { if (it) changed() }
+
+    override fun showRecipe(recipe: Recipe): Boolean {
+        Recipes.save(context, recipe)
+        return onScreen {
+            log("recipe: ${recipe.steps.size} step(s)")
+            it.showRecipe()
+            true
+        }
+    }
+
+    override fun runRoutine(routine: Routine) = Routines.run(context, routine, byMuse = true)
 
     override fun addAlarm(alarm: Alarm) = AlarmCenter.add(alarm)
 

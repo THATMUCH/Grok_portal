@@ -95,8 +95,8 @@ class VoiceCall(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val onEvent: (CallEvent) -> Unit = {},
     private val log: (String) -> Unit = {},
-    /** The rooms whose lights the device can drive. */
-    private val rooms: () -> List<String> = { emptyList() },
+    /** The rooms and scenes whose lights the device can drive. */
+    private val lights: () -> Surroundings = { Surroundings() },
 ) {
     private sealed class Held {
         class Audio(val pcm: ByteArrayOutputStream) : Held()
@@ -335,12 +335,17 @@ class VoiceCall(
         return null
     }
 
+    /** Something has been said besides calling the Muse. */
+    private var asked = false
+
     private fun heard(event: JSONObject, field: String, final: Boolean) {
         val item = identifier(event.opt("item_id")) ?: return
         val text = (event.opt(field) as? String)?.takeIf { it.isNotEmpty() && it.length <= MAX_HELD_TEXT_CHARS } ?: return
         onEvent(CallEvent.Heard(item, text, final))
         if (final && localItems.size < MAX_LOCAL_ITEMS && localItems.add(item)) {
-            val request = LocalRequest.parse(text, rooms = rooms())
+            val opening = !asked && !synchronized(lock) { receivedAudio }
+            if (!SpokenRequest.onlyCalls(text, null)) asked = true
+            val request = LocalRequest.parse(text, lights = lights().copy(opening = opening))
             if (request != null) {
                 log("request handled by the device")
                 onEvent(CallEvent.Local(request))

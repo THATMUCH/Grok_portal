@@ -1,5 +1,7 @@
 package com.portalmuse.gadget
 
+import com.portalmuse.core.RecipeCommands
+import com.portalmuse.core.RoutineCommands
 import com.portalmuse.core.TileCommands
 import com.portalmuse.core.RadioCommands
 import com.portalmuse.core.HandoffCommands
@@ -30,6 +32,7 @@ import com.portalmuse.core.DeviceDescription
 import com.portalmuse.core.DisplayCommands
 import com.portalmuse.core.FeedCommands
 import com.portalmuse.core.HomeCommands
+import com.portalmuse.core.CountdownCommands
 import com.portalmuse.core.LightsCommands
 import com.portalmuse.core.LinkSession
 import com.portalmuse.core.MuseChat
@@ -138,6 +141,8 @@ class MuseLink(context: Context, private val onStatus: (String) -> Unit, private
                     CardCommands(screen),
                     HandoffCommands(screen),
                     TileCommands(screen),
+                    RecipeCommands(screen),
+                    CountdownCommands(screen),
                 )
             } else {
                 emptyArray()
@@ -154,7 +159,9 @@ class MuseLink(context: Context, private val onStatus: (String) -> Unit, private
             }
             val camera = if (settings.cameraAllowed && settings.screenAllowed) listOf(CameraCommands(screen)) else emptyList()
             val apps = if (settings.screenAllowed) listOf(AppCommands(screen), FeedCommands(screen)) else emptyList()
-            val home = listOf(HomeCommands(screen), AlarmCommands(screen), RadioCommands(screen))
+            val home = listOf(
+                HomeCommands(screen), AlarmCommands(screen), RadioCommands(screen), RoutineCommands(screen),
+            )
             val lights = if (settings.lightsForMuse && HueCenter.paired(context)) {
                 listOf(LightsCommands(HueCenter.host(context)))
             } else {
@@ -243,6 +250,8 @@ class MuseLink(context: Context, private val onStatus: (String) -> Unit, private
                 AppStore.clear(context)
                 FeedStore.clear(context)
                 CardStore.clear(context)
+                Recipes.clear(context)
+                CountdownStore.clear(context)
                 Settings(context).forgetChatSession()
                 BleCentral.closeAll()
                 Settings(context).forgetBluetoothDevices()

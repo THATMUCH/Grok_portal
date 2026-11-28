@@ -9,9 +9,12 @@ import android.widget.Toast
 import com.portalmuse.core.HueApi
 import com.portalmuse.core.HueHttps
 import com.portalmuse.core.HueRefused
+import com.portalmuse.core.LightColor
+import com.portalmuse.core.Surroundings
 import com.portalmuse.core.LightsHost
 import com.portalmuse.core.Room
 import com.portalmuse.core.Rooms
+import com.portalmuse.core.Scene
 import com.portalmuse.core.tr
 import org.json.JSONException
 import org.json.JSONObject
@@ -34,12 +37,12 @@ object HueCenter {
     /** Orders given on the screen or aloud, one after the other. */
     private val orders = Executors.newSingleThreadExecutor()
     private val pairing = AtomicBoolean()
-    @Volatile private var names: List<String> = emptyList()
+    @Volatile private var known = Surroundings()
     @Volatile private var transport: HueHttps? = null
     @Volatile private var transportFor: String? = null
 
-    /** The rooms last seen: those a spoken request may name. */
-    fun roomNames(): List<String> = names
+    /** The rooms and scenes last seen: those a spoken request may name. */
+    fun names(): Surroundings = known
 
     fun paired(context: Context) = load(context) != null
 
@@ -49,6 +52,7 @@ object HueCenter {
         orders.execute {
             try {
                 rooms(app)
+                scenes(app)
             } catch (e: IOException) {
                 Log.i(TAG, "lights: bridge unreachable (${e.javaClass.simpleName})")
             }
@@ -59,27 +63,53 @@ object HueCenter {
         val app = context.applicationContext
         return object : LightsHost {
             override fun rooms() = HueCenter.rooms(app)
-            override fun setRoom(roomId: String, on: Boolean?, brightness: Int?) = set(app, roomId, on, brightness)
+            override fun setRoom(roomId: String, on: Boolean?, brightness: Int?, color: LightColor?) =
+                set(app, roomId, on, brightness, color)
+            override fun scenes() = HueCenter.scenes(app)
+            override fun recall(scene: Scene) = HueCenter.recall(app, scene)
         }
     }
 
     /** Blocking. */
     @Throws(IOException::class)
     fun rooms(context: Context): List<Room> =
-        reaching(context) { link, key -> HueApi.rooms(link, key) }.also { found -> names = found.map { it.name } }
+        reaching(context) { link, key -> HueApi.rooms(link, key) }
+            .also { found -> known = known.copy(rooms = found.map { it.name }) }
 
     /** Blocking. */
     @Throws(IOException::class)
-    fun set(context: Context, roomId: String, on: Boolean?, brightness: Int?) =
-        reaching(context) { link, key -> HueApi.set(link, key, roomId, on, brightness) }
+    fun scenes(context: Context): List<Scene> = reaching(context) { link, key -> HueApi.scenes(link, key) }
+        .also { found -> known = known.copy(scenes = found.map { it.name }.distinct()) }
 
-    /** Off the calling thread; [room] `null` means every light. [done] runs on the main thread. */
-    fun change(context: Context, room: String?, on: Boolean?, brightness: Int?, done: (ok: Boolean) -> Unit) {
+    /** Blocking. */
+    @Throws(IOException::class)
+    fun recall(context: Context, scene: Scene) = reaching(context) { link, key -> HueApi.recall(link, key, scene) }
+
+    /** Blocking. */
+    @Throws(IOException::class)
+    fun set(context: Context, roomId: String, on: Boolean?, brightness: Int?, color: LightColor? = null) =
+        reaching(context) { link, key -> HueApi.set(link, key, roomId, on, brightness, color) }
+
+    /**
+     * Off the calling thread; [room] `null` means every light. [step] moves the brightness from where it is.
+     * [done] runs on the main thread.
+     */
+    fun change(
+        context: Context, room: String?, on: Boolean?, brightness: Int?, color: LightColor? = null,
+        step: Int? = null, done: (ok: Boolean) -> Unit,
+    ) {
         val app = context.applicationContext
         orders.execute {
             val ok = try {
-                val id = if (room == null) Rooms.ALL else rooms(app).firstOrNull { it.name == room }?.id
-                if (id != null) set(app, id, on, brightness)
+                val found = if (room == null && step == null) emptyList() else rooms(app)
+                val id = if (room == null) Rooms.ALL else found.firstOrNull { it.name == room }?.id
+                // For every light, the average of those that are on.
+                val level = step?.let { points ->
+                    val levels = found.filter { it.on && (room == null || it.name == room) }.mapNotNull { it.brightness }
+                    ((if (levels.isEmpty()) 50 else levels.average().toInt()) + points).coerceIn(1, 100)
+                }
+                if (id != null) set(app, id, on, level ?: brightness, color)
+                Log.i(TAG, "lights: order sent ${id != null}, whole home ${room == null}, on $on")
                 id != null
             } catch (e: IOException) {
                 Log.i(TAG, "lights: order failed (${e.javaClass.simpleName})")
@@ -89,12 +119,45 @@ object HueCenter {
         }
     }
 
-    /** What was asked aloud: a message only if it could not be done. */
+    /** What was asked aloud or by a routine: a message only if it could not be done. */
     fun switch(context: Context, room: String?, on: Boolean) {
         val app = context.applicationContext
-        change(app, room, on, null) { ok ->
-            if (!ok) Toast.makeText(app, unreachable(), Toast.LENGTH_LONG).show()
+        change(app, room, on, null) { complain(app, it) }
+    }
+
+    fun level(context: Context, room: String?, percent: Int?, step: Int?) {
+        val app = context.applicationContext
+        // "0 %" switches off.
+        change(app, room, if (percent == 0) false else true, percent?.takeIf { it > 0 }, step = step) {
+            complain(app, it)
         }
+    }
+
+    fun color(context: Context, room: String?, color: LightColor) {
+        val app = context.applicationContext
+        change(app, room, true, null, color) { complain(app, it) }
+    }
+
+    /** The scene of that name in [room], or in the first room that has it. */
+    fun scene(context: Context, name: String, room: String?) {
+        val app = context.applicationContext
+        orders.execute {
+            val ok = try {
+                val id = room?.let { wanted -> rooms(app).firstOrNull { it.name == wanted }?.id }
+                val scene = scenes(app).firstOrNull { it.name == name && (id == null || it.roomId == id) }
+                if (scene != null) recall(app, scene)
+                Log.i(TAG, "lights: scene sent ${scene != null}")
+                scene != null
+            } catch (e: IOException) {
+                Log.i(TAG, "lights: scene failed (${e.javaClass.simpleName})")
+                false
+            }
+            main.post { complain(app, ok) }
+        }
+    }
+
+    private fun complain(context: Context, ok: Boolean) {
+        if (!ok) Toast.makeText(context, unreachable(), Toast.LENGTH_LONG).show()
     }
 
     fun unreachable() = tr("The lights do not answer.", "Les lumières ne répondent pas.")
@@ -157,7 +220,7 @@ object HueCenter {
         SecretStore(context).hueBridge = null
         transport = null
         transportFor = null
-        names = emptyList()
+        known = Surroundings()
     }
 
     private fun <T> reaching(context: Context, run: (HueHttps, String) -> T): T {
