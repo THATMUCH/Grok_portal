@@ -14,8 +14,9 @@ The published app contains the following work of others, besides what [NOTICE](N
 | [Material Icons](https://fonts.google.com/icons), Google | Apache 2.0 |
 | [Bouncy Castle](https://www.bouncycastle.org/) | Bouncy Castle licence, below |
 
-The Apache License 2.0 is in [LICENSE](LICENSE). The training data of the wake word model is credited in
-[`ATTRIBUTION.md`](app/src/main/cpp/muse_wakeword/models/ATTRIBUTION.md).
+The Apache License 2.0 is in [LICENSE](LICENSE). The "Hey Muse" model and the training-data credits that
+were in `app/src/main/cpp/muse_wakeword/models/ATTRIBUTION.md` were removed with the native detector in
+commit 2a00363. That file is not in this tree.
 
 ## Bouncy Castle licence
 

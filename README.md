@@ -1,5 +1,60 @@
 # Portal Grok
 
+## What is this
+
+Portal Grok turns a Meta Portal (tried on a Portal Mini, 800×1280, Android 10) into a
+[Grok Gadgets](https://grokgadgets.org/) gadget. Grok Bot drives the screen — banners, pages, images,
+tiles, recipes, yes/no questions, cards, timers, volume, radio, alarms, Philips Hue lights — through the
+[Grok Gadgets gateway](https://github.com/adidshaft/grok-gadgets-gateway). This is an unofficial project:
+Meta, SpaceXSI and Grok Gadgets do not provide or endorse it. It is derived from
+[THATMUCH/Muse_portal](https://github.com/THATMUCH/Muse_portal) (Apache 2.0).
+
+## Build
+
+JDK 17 or later and Android SDK 35. CMake is not used, and the NDK does not have to be installed. The
+native "Hey Muse" detector, its sources under `app/src/main/cpp` and the CMake `externalNativeBuild`
+were removed, so a normal build does not compile C or C++.
+
+`app/build.gradle.kts` still sets `ndkVersion` to `28.2.13676358` (the Android Gradle plugin 9 default)
+and `ndk.abiFilters` to `arm64-v8a`:
+
+- `ndkVersion` is the NDK the plugin uses to strip debug symbols from prebuilt native libraries (Vosk
+  and JNA) when that NDK is installed. Without it, Android Gradle plugin 9.1 packages those libraries
+  unchanged (`StripDebugSymbolsTask` copies them when no strip tool is found). It does not compile code.
+- `abiFilters` only chooses which of those prebuilt libraries are packaged. The APK keeps `arm64-v8a`,
+  the Portal's ABI.
+
+Do not run Gradle with `XDG_CONFIG_HOME` set. The Android Gradle plugin then creates another debug key,
+and `adb install -r` refuses the update.
+
+```bash
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"  # macOS, Android Studio
+./gradlew :core:test :app:assembleRelease
+```
+
+## Install
+
+The device needs ADB.
+
+```bash
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+The French text below covers the gateway, the one-time `grok.json` and Grok Bot.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE),
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+[THATMUCH/Muse_portal](https://github.com/THATMUCH/Muse_portal) keeps its credit and its Apache 2.0
+licence. [Grok Gadgets](https://github.com/adidshaft/grok-gadgets) is a separate Apache 2.0 project; this
+repository implements its public protocol. Report a vulnerability in private to the repository owners
+(THATMUCH): [SECURITY.md](SECURITY.md).
+
+---
+
+# Portal Grok
+
 Transforme un **Meta Portal** (testé sur un **Portal Mini**, 800×1280, Android 10) en gadget
 [Grok Gadgets](https://grokgadgets.org/) : un écran d'accueil que **Grok Bot** peut piloter
 (bandeaux, pages, images, tuiles, recettes, questions oui/non, cartes, minuteurs, volume, radio, réveils,
@@ -41,7 +96,14 @@ Portal ──USB (adb reverse tcp:8765)──▶ 127.0.0.1:8765 ───┘   (
 
 ## Construire et installer
 
-Prérequis : Android Studio (JDK fourni), SDK Android 35 (plus besoin du NDK ni de CMake), un Portal avec ADB.
+Prérequis : Android Studio (JDK fourni), SDK Android 35, un Portal avec ADB. CMake n'est pas utilisé, et
+le NDK n'a pas à être installé : le détecteur natif et `externalNativeBuild` ont été retirés, et il
+n'y a plus de sources C ou C++ à compiler. `app/build.gradle.kts` garde `ndkVersion`
+(`28.2.13676358`, la version par défaut du plugin Android Gradle 9) et `ndk.abiFilters` (`arm64-v8a`).
+`ndkVersion` est le NDK que le plugin utilise pour retirer les symboles de débogage des bibliothèques
+natives déjà compilées (Vosk et JNA) lorsqu'il est installé ; sans NDK, ces bibliothèques sont
+empaquetées telles quelles. `abiFilters` ne fait que choisir ce qui entre dans l'APK : `arm64-v8a`,
+l'ABI du Portal.
 
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
