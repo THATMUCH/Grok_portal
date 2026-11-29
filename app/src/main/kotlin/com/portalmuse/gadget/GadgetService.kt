@@ -54,12 +54,12 @@ class GadgetService : Service() {
             },
             onRevoked = {
                 if (!pairing) PairingStatus.publish(false, tr(
-                    "Muse removed this device. Pair again from the menu.",
-                    "Muse a retiré cet appareil. Réappairer depuis le menu.",
+                    "Grok removed this device. Pair again from the menu.",
+                    "Grok a retiré cet appareil. Réappairer depuis le menu.",
                 ))
             },
         )
-        muse.start()
+        // Portal Grok: no Muse session; the Grok Gadgets link replaces it.
         grok = GrokBridge(this)
         grok.start()
     }
@@ -87,8 +87,8 @@ class GadgetService : Service() {
         // The Muse app refuses a gadget without an SDK token.
         val sdkToken = SecretStore(this).sdkToken?.takeIf(SdkToken::isValid)
             ?: return close(tr(
-                "Enter the Muse SDK token first (maintenance menu).",
-                "Saisir d'abord le jeton SDK Muse (menu de maintenance).",
+                "Enter the Grok SDK token first (maintenance menu).",
+                "Saisir d'abord le jeton SDK Grok (menu de maintenance).",
             ))
         val adapter = getSystemService(BluetoothManager::class.java).adapter
         if (adapter == null || !adapter.isEnabled) return close(tr(
@@ -161,8 +161,8 @@ class GadgetService : Service() {
             onComplete = {
                 muse.pairingChanged()
                 main.postDelayed({ close(tr(
-                    "The Portal is paired with Muse.",
-                    "Portal appairé avec Muse.",
+                    "The Portal is paired with Grok.",
+                    "Portal appairé avec Grok.",
                 )) }, CLOSE_AFTER_PAIRING_MS)
             },
             log = { Log.i(TAG, it) },
@@ -186,12 +186,12 @@ class GadgetService : Service() {
 
     private fun notification(status: String): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, tr("Muse gadget", "Gadget Muse"), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, tr("Grok gadget", "Gadget Grok"), NotificationManager.IMPORTANCE_LOW),
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("Portal Muse")
-            .setContentText(tr("Muse session: $status", "Session Muse : $status"))
+            .setContentTitle("Portal Grok")
+            .setContentText(tr("Grok session: $status", "Session Grok : $status"))
             .setOnlyAlertOnce(true)
             .build()
     }

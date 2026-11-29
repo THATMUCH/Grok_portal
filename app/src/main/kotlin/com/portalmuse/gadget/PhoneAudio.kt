@@ -17,7 +17,7 @@ private const val RATE = 24_000
 private const val FRAME_BYTES = 960 * 2 // 40 ms
 
 /**
- * Microphone and speaker of a call. The microphone permission must already be granted. After "Hey Muse",
+ * Microphone and speaker of a call. The microphone permission must already be granted. After "Hey Grok",
  * capture is the one of [wakeMic], already running.
  */
 @SuppressLint("MissingPermission")

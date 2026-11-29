@@ -190,7 +190,7 @@ class KioskActivity : Activity(), ScreenPresenter {
         notices = Notices(this, root) { refreshAmbience() }
         root.addView(pairingBanner)
         wakeHint = TextView(this).apply {
-            text = tr("Say “Hey Muse”", "Dites « Hey Muse »")
+            text = tr("Say “Hey Grok”", "Dites « Hey Grok »")
             textSize = 16f
             setTextColor(Ui.FAINT)
             visibility = View.GONE
@@ -322,7 +322,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     }
 
     /**
-     * "Hey Muse" only listens if the user enabled it and the kiosk is alone on screen: no menu, voice note or
+     * "Hey Grok" only listens if the user enabled it and the kiosk is alone on screen: no menu, voice note or
      * call.
      */
     /** The sensitivity is only read when listening starts. */
@@ -334,7 +334,8 @@ class KioskActivity : Activity(), ScreenPresenter {
 
     private fun updateListening() {
         if (!::wakeHint.isInitialized || !::phone.isInitialized) return
-        val wanted = resumed && hasWindowFocus() && settings.wakeWord && !conversation.isOpen && !phone.isOpen &&
+        // Portal Grok: no "Hey Grok" wake word.
+        val wanted = WAKE_WORD_ENABLED && resumed && hasWindowFocus() && settings.wakeWord && !conversation.isOpen && !phone.isOpen &&
             !phone.holdsAudio && !(::photos.isInitialized && photos.isOpen) &&
             !PairingStatus.open && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             SecretStore(this).pairing != null
@@ -344,7 +345,7 @@ class KioskActivity : Activity(), ScreenPresenter {
             val detector: () -> WakeDetector? =
                 if (phrase == null) ({ WakeWordEngine.create(sensitivity) })
                 else ({ PhraseWake.detector(applicationContext, phrase) })
-            val name = if (phrase == null) "Hey Muse" else settings.wakeName
+            val name = if (phrase == null) "Hey Grok" else settings.wakeName
             listener = WakeListener(detector, name, ::woken, ::listeningFailed).also { it.start() }
         } else if (!wanted) {
             listener?.stop()
@@ -414,7 +415,7 @@ class KioskActivity : Activity(), ScreenPresenter {
 
     /** What Muse has to say on the idle screen: the cards, then the first suggestions of the feed. */
     private fun ambientNews(): List<Info> {
-        val muse = settings.museName ?: "Muse"
+        val muse = settings.museName ?: "Grok"
         val cards = CardStore.load(this).map {
             val kind = if (it.important) tr("Do not miss", "À ne pas manquer") else tr("From $muse", "De la part de $muse")
             Info(kind, it.icon, it.title, it.text, it.important)
@@ -429,7 +430,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     private fun toPhone(message: String) {
         if (!conversation.isOpen && !phone.isOpen) return conversation.sendShortcut(message)
         val chat = MuseSession.chat(settings.chatSession())
-            ?: return Toast.makeText(this, tr("Muse is unreachable.", "Muse est injoignable."), Toast.LENGTH_LONG).show()
+            ?: return Toast.makeText(this, tr("Grok is unreachable.", "Grok est injoignable."), Toast.LENGTH_LONG).show()
         Toast.makeText(this, tr("Sending to your phone…", "Envoi vers votre téléphone…"), Toast.LENGTH_LONG).show()
         thread(name = "to-phone") {
             try {
@@ -621,10 +622,6 @@ class KioskActivity : Activity(), ScreenPresenter {
     private fun showMore() {
         val tiles = buildList {
             if (settings.screenAllowed) add(HubPanel.Tile(R.drawable.ic_feed, tr("Feed", "Fil")) { feed.open() })
-            if (settings.historyShown) {
-                add(HubPanel.Tile(R.drawable.ic_history, "Messages") { conversation.showHistory() })
-            }
-            if (settings.cameraAllowed) add(HubPanel.Tile(R.drawable.ic_camera, "Photo", ::look))
             add(HubPanel.Tile(R.drawable.ic_radio, "Radio", ::chooseRadio))
             if (HueCenter.paired(this@KioskActivity)) {
                 add(HubPanel.Tile(R.drawable.ic_light, tr("Lights", "Lumières")) { lights.open() })
@@ -689,16 +686,16 @@ class KioskActivity : Activity(), ScreenPresenter {
     override fun askPhoto(reason: String?, reply: (PhotoResult) -> Unit): Boolean {
         photoFrame.close()
         return photos.ask(tr(
-            "${settings.museName ?: "Muse"} would like to see",
-            "${settings.museName ?: "Muse"} aimerait voir",
+            "${settings.museName ?: "Grok"} would like to see",
+            "${settings.museName ?: "Grok"} aimerait voir",
         ), reason, reply)
     }
 
     /** "Look at this", started by the user. */
     private fun look() {
         photos.ask(tr(
-            "Show ${settings.museName ?: "Muse"}",
-            "Montrer à ${settings.museName ?: "Muse"}",
+            "Show ${settings.museName ?: "Grok"}",
+            "Montrer à ${settings.museName ?: "Grok"}",
         ), null) { result ->
             if (result is PhotoResult.Taken) conversation.sendPhoto(result.jpeg)
         }
@@ -985,3 +982,6 @@ class KioskActivity : Activity(), ScreenPresenter {
         web.loadUrl(settings.dashboardUrl)
     }
 }
+
+/** Portal Grok has no wake word: Grok reaches the Portal through the gateway, not by voice. */
+private const val WAKE_WORD_ENABLED = false

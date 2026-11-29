@@ -67,7 +67,7 @@ class Notices(private val activity: Activity, root: FrameLayout, private val onC
             }
             elevation = dp(8).toFloat()
             // A colored dot, then the title or Muse's name.
-            val heading = SpannableString("●  " + (notice.title ?: Settings(activity).museName ?: "Muse"))
+            val heading = SpannableString("●  " + (notice.title ?: Settings(activity).museName ?: "Grok"))
             heading.setSpan(ForegroundColorSpan(color), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             addView(Ui.label(activity, 18f, Ui.MUTED).apply { text = heading })
             addView(Ui.label(activity, 26f).apply { text = notice.message }, Ui.spaced(activity, top = 6))

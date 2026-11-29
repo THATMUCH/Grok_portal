@@ -49,7 +49,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 private const val TAG = "PortalMuse"
-private const val DISPLAY_NAME = "Portal Muse"
+private const val DISPLAY_NAME = "Portal Grok"
 private const val MODEL_ID = "portalmuse-portal-10"
 private const val MODEL_NAME = "Portal 10 inch (DIY client)"
 private const val AVATAR_REFRESH_MS = 30 * 60_000L
@@ -228,8 +228,8 @@ class MuseLink(context: Context, private val onStatus: (String) -> Unit, private
         if (state != ConnectionState.Connected) ScreenBridge.cancelQuestion()
         val text = when (state) {
             ConnectionState.NotPaired -> if (revoked) tr(
-                "pairing removed by Muse",
-                "appairage retiré par Muse",
+                "pairing removed by Grok",
+                "appairage retiré par Grok",
             ) else tr("not paired", "non appairé")
             ConnectionState.Connecting -> tr("connecting", "connexion en cours")
             ConnectionState.Connected -> {
@@ -257,7 +257,7 @@ class MuseLink(context: Context, private val onStatus: (String) -> Unit, private
                 Settings(context).forgetBluetoothDevices()
                 Settings(context).customShortcuts = emptyList()
                 main.post(onRevoked)
-                tr("pairing removed by Muse", "appairage retiré par Muse")
+                tr("pairing removed by Grok", "appairage retiré par Grok")
             }
         }
         publish(text)

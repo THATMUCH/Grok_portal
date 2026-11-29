@@ -25,7 +25,7 @@ class BootReceiver : BroadcastReceiver() {
         if (SystemSettings.canDrawOverlays(context)) {
             context.startActivity(Intent(context, KioskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {
-            Log.w(TAG, "screen at startup not allowed: only the Muse session is restarted")
+            Log.w(TAG, "screen at startup not allowed: only the Grok session is restarted")
         }
     }
 }

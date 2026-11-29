@@ -1,7 +1,7 @@
 package com.portalmuse.gadget
 
 /**
- * The SDK's "Hey Muse" detector, run on the Portal. No sound leaves the device. One instance serves a single
+ * The SDK's "Hey Grok" detector, run on the Portal. No sound leaves the device. One instance serves a single
  * thread.
  */
 class WakeWordEngine private constructor(private var handle: Long) : WakeDetector {

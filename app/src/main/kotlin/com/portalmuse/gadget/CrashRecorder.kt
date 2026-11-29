@@ -48,7 +48,7 @@ object CrashRecorder {
 
     fun sent(context: Context) {
         file(context).delete()
-        Log.i(TAG, "crash report sent to Muse")
+        Log.i(TAG, "crash report sent to Grok")
     }
 }
 

@@ -82,8 +82,8 @@ class QuestionPanel(private val activity: Activity, root: FrameLayout, private v
         if (reply != null) return false
         reply = onAnswer
         from.text = tr(
-            "${Settings(activity).museName ?: "Muse"} asks for your approval",
-            "${Settings(activity).museName ?: "Muse"} demande votre accord",
+            "${Settings(activity).museName ?: "Grok"} asks for your approval",
+            "${Settings(activity).museName ?: "Grok"} demande votre accord",
         )
         question.text = asked.question
         details.text = Ui.formatted(asked.details.orEmpty())

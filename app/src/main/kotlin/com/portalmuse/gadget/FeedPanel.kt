@@ -148,7 +148,7 @@ class FeedPanel(
         }
         updated.text = if (refreshing) tr("updating…", "mise à jour en cours…") else date.orEmpty()
         if (feed == null) {
-            val name = Settings(activity).museName ?: "Muse"
+            val name = Settings(activity).museName ?: "Grok"
             list.addView(
                 Ui.label(activity, 24f, Ui.MUTED).apply {
                     text = if (refreshing) tr("$name is preparing your feed…", "$name prépare votre fil…")

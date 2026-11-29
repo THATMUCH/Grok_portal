@@ -23,7 +23,7 @@ class Settings(context: Context) {
         get() = prefs.getString("muse_name", null)
         set(value) = prefs.edit().putString("muse_name", value).apply()
 
-    /** "Hey Muse" listening: off until the user chooses it. */
+    /** "Hey Grok" listening: off until the user chooses it. */
     var wakeWord: Boolean
         get() = prefs.getBoolean("wake_word", false)
         set(value) = prefs.edit().putBoolean("wake_word", value).apply()
@@ -33,7 +33,7 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("spoken_replies", true)
         set(value) = prefs.edit().putBoolean("spoken_replies", value).apply()
 
-    /** A wake phrase chosen by the owner; `null`: "Hey Muse". */
+    /** A wake phrase chosen by the owner; `null`: "Hey Grok". */
     var wakePhrase: String?
         get() = prefs.getString("wake_phrase", null)
         set(value) = prefs.edit().putString("wake_phrase", value).apply()
@@ -41,9 +41,9 @@ class Settings(context: Context) {
     /** The words that wake the device, as written on screen. */
     val wakeName: String
         get() = wakePhrase?.split(' ')?.joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
-            ?: "Hey Muse"
+            ?: "Hey Grok"
 
-    /** "Hey Muse" sensitivity: 0 low, 1 normal, 2 high (the SDK's settings). */
+    /** "Hey Grok" sensitivity: 0 low, 1 normal, 2 high (the SDK's settings). */
     var wakeSensitivity: Int
         get() = prefs.getInt("wake_sensitivity", 1).coerceIn(0, 2)
         set(value) = prefs.edit().putInt("wake_sensitivity", value).apply()

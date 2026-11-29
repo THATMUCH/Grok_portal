@@ -141,7 +141,7 @@ class GrokBridge(private val context: Context) {
             .replace("10 inch landscape touchscreen (1280x800)", "$inches inch $shape touchscreen (${w}x$h)")
             .replace("within 1280x700", "within ${w}x${h - 100}")
             .replace("1280 x 800", "$w x $h")
-            .replace("Muse", "Grok")
+            .replace("Grok", "Grok")
     }
 }
 

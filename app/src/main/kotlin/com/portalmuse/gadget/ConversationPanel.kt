@@ -73,7 +73,7 @@ class ConversationPanel(
     /** Changes with each request: late answers to an abandoned request are ignored. */
     @Volatile private var turn = 0
 
-    private val name get() = settings.museName ?: "Muse"
+    private val name get() = settings.museName ?: "Grok"
 
     private val more = Ui.round(activity, R.drawable.ic_more, Ui.SURFACE, tr(
         "More",
@@ -84,13 +84,6 @@ class ConversationPanel(
     private val floating = LinearLayout(activity).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(more, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(16) })
-        addView(
-            Ui.round(activity, R.drawable.ic_phone, Ui.CALL, tr(
-                "Call",
-                "Appeler",
-            )).apply { setOnClickListener { onCall() } },
-            LinearLayout.LayoutParams(dp(88), dp(88)),
-        )
         layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
             marginEnd = dp(48)
             bottomMargin = dp(40)
@@ -245,7 +238,7 @@ class ConversationPanel(
             if (keep) {
                 val path = "portal-photos/${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.jpg"
                 val status = chat.upload(path, jpeg, "image/jpeg")
-                Log.i(TAG, "photo: stored with Muse, HTTP $status")
+                Log.i(TAG, "photo: stored with Grok, HTTP $status")
                 // The path is only given to Muse if the file really is there.
                 if (status != null && status in 200..299) message += tr(
                     " (Photo stored in your files: $path)",

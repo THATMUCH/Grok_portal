@@ -11,7 +11,7 @@ private const val INPUT_BYTES = 640 * 2
 private const val KEPT_FRAMES = 15_000 / 40
 
 /**
- * The listening microphone, left open after "Hey Muse": the call takes over capture without a gap, including
+ * The listening microphone, left open after "Hey Grok": the call takes over capture without a gap, including
  * what is said while connecting. The sound stays in memory and only leaves if the call opens; [close] forgets
  * it and releases the microphone.
  */

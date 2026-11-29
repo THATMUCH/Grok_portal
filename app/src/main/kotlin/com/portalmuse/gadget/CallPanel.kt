@@ -63,7 +63,7 @@ class CallPanel(
             main.postDelayed(this, 1_000)
         }
     }
-    private val name get() = settings.museName ?: "Muse"
+    private val name get() = settings.museName ?: "Grok"
 
     private val avatar = AvatarView(activity)
     private val title = Ui.label(activity, 22f, Ui.MUTED)
@@ -457,7 +457,7 @@ class CallPanel(
         // Hung up, woken without a request, or something the device did itself: nothing to read.
         if (end == CallEnd.HUNG_UP || end == CallEnd.NOTHING_ASKED || end == CallEnd.DONE_HERE) return close()
         if (videoCall && end == null) {
-            // Video could not be set up: the same call carries on by voice. What was said after "Hey Muse" is
+            // Video could not be set up: the same call carries on by voice. What was said after "Hey Grok" is
             // then lost.
             val repeat = wakeCall
             showVideo(false)

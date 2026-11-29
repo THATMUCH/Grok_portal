@@ -14,7 +14,7 @@ import com.portalmuse.core.VideoAudio
 
 private const val RATE = 48_000
 private const val FRAME_BYTES = 960 * 2 // 20 ms
-/** After "Hey Muse", the buffered sound is caught up three times faster, as in the Linux client. */
+/** After "Hey Grok", the buffered sound is caught up three times faster, as in the Linux client. */
 private const val WAKE_GAP_MS = 13L
 private const val HALF_GAP_MS = 6L
 /** Capture works as for the voice call, then goes to 48 kHz, like the Linux client. */

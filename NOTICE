@@ -1,5 +1,11 @@
-Portal Muse
+Portal Grok
 
+Derived from Portal Muse (https://github.com/THATMUCH/Muse_portal), Apache License 2.0.
+Modified by THATMUCH in 2026: Grok Gadgets protocol 0.1.0 client and bridge, Grok branding, removal of the
+Muse BLE pairing, "Hey Muse" native detector (app/src/main/cpp removed) and calls from the user interface.
+The Grok Gadgets protocol is from https://github.com/adidshaft/grok-gadgets-gateway (Apache License 2.0).
+
+--- Original NOTICE of Portal Muse ---
 Contains code ported to Kotlin, and test vectors copied, from muse-gadget-sdk
 (https://github.com/facebookincubator/muse-gadget-sdk),
 commit a5f809f621c4cbdbd37336fe17e7cdb74cebf3fe; the avatar reading follows commit 440e06f.
@@ -8,8 +14,7 @@ Copyright (c) Meta Platforms, Inc. and affiliates. Apache License 2.0 (see LICEN
 Ported files (modified: translated from Python and C to Kotlin, community pairing mode only):
 core/src/main/kotlin and app/src/main/kotlin/com/portalmuse/gadget/BlePeripheral.kt.
 
-app/src/main/cpp/muse_wakeword is a copy of the SDK's detector sources and "Hey Muse" model
-(Apache License 2.0). Training data credits are in muse_wakeword/models/ATTRIBUTION.md.
+The SDK's "Hey Muse" detector sources and model (app/src/main/cpp) were removed in Portal Grok.
 
 The vectors core/src/test/resources/noise_wire_sdk.json and rtc_sdk.json are produced by the
 SDK's Python code with the scripts in core/src/test/tools.

@@ -48,7 +48,7 @@ private const val LOCATION_PERMISSION_REQUEST = 10
 private const val CAMERA_PERMISSION_REQUEST = 11
 
 private val TEACH_SCREEN = tr(
-    "Remember this: the Portal Muse gadget is a 10 inch touchscreen standing at my home. Its calls are " +
+    "Remember this: the Portal Grok gadget is a 10 inch touchscreen standing at my home. Its calls are " +
         "announced to you as coming from a wearable, but it has a large screen. When I talk to you from it or " +
         "say “on the Portal”, use its commands rather than my phone: display.show_page and display.show_images " +
         "to show things, display.notify for a banner, display.ask to ask for my approval, apps.save for a " +
@@ -59,7 +59,7 @@ private val TEACH_SCREEN = tr(
         "radio.play for the radio, lights.set for the lights if you have it. In calls, show the facts you say " +
         "with display.tiles; display.recipe for a recipe, countdown.set for dates and birthdays, routine.run " +
         "when I say good morning, good night or that I am leaving.",
-    "Retiens ceci : le gadget Portal Muse est un écran tactile de 10 pouces " +
+    "Retiens ceci : le gadget Portal Grok est un écran tactile de 10 pouces " +
         "posé chez moi. Ses appels te sont annoncés comme venant d'un accessoire portable, mais il a un grand écran. " +
         "Quand je te parle depuis lui ou que je dis « sur le Portal », utilise ses commandes plutôt que mon " +
         "téléphone : display.show_page et display.show_images pour montrer, display.notify pour une bannière, " +
@@ -97,12 +97,10 @@ class MaintenanceMenu(
     fun show() = list(
         "Maintenance",
         listOf(
-            Entry(tr("Voice and calls", "Voix et appels"), ::voiceMenu),
-            Entry(tr("What Muse may do", "Ce que Muse peut faire"), ::rightsMenu),
+            Entry(tr("What Grok may do", "Ce que Grok peut faire"), ::rightsMenu),
             Entry(tr("Screen", "Écran"), ::screenMenu),
             Entry(tr("Philips Hue lights", "Lumières Philips Hue"), ::lightsMenu),
             Entry("Routines", ::routinesMenu),
-            Entry(tr("Muse connection", "Connexion à Muse"), ::connectionMenu),
             Entry(tr("Update the app", "Mettre à jour l'application"), ::checkUpdate),
             Entry(tr("Information", "Informations"), ::showInfo),
             Entry(tr("Leave the kiosk", "Quitter le kiosque")) { activity.finishAndRemoveTask() },
@@ -133,7 +131,7 @@ class MaintenanceMenu(
             if (settings.wakeWord && PhraseWake.available(activity)) {
                 add(Entry(tr("Wake words: ${settings.wakeName}", "Mot de réveil : ${settings.wakeName}"), ::chooseWake))
             }
-            // The sensitivity setting belongs to the "Hey Muse" detector.
+            // The sensitivity setting belongs to the "Hey Grok" detector.
             if (settings.wakeWord && settings.wakePhrase == null) {
                 add(Entry(tr(
                     "Sensitivity: ${SENSITIVITIES[settings.wakeSensitivity].first}",
@@ -142,8 +140,8 @@ class MaintenanceMenu(
             }
             add(
                 Entry(tr(
-                    "Calls: ${if (settings.videoCalls) "with Muse's video" else "voice only"}",
-                    "Appels : ${if (settings.videoCalls) "avec la vidéo de Muse" else "voix seule"}",
+                    "Calls: ${if (settings.videoCalls) "with Grok's video" else "voice only"}",
+                    "Appels : ${if (settings.videoCalls) "avec la vidéo de Grok" else "voix seule"}",
                 )) {
                     settings.videoCalls = !settings.videoCalls
                     voiceMenu()
@@ -189,15 +187,15 @@ class MaintenanceMenu(
     )
 
     private fun rightsMenu(): Unit = list(
-        tr("What Muse may do", "Ce que Muse peut faire"),
+        tr("What Grok may do", "Ce que Grok peut faire"),
         buildList {
             add(Entry(tr(
                 "Use the screen: ${yes(settings.screenAllowed)}",
                 "Utiliser l'écran : ${yes(settings.screenAllowed)}",
             )) { allowScreen(!settings.screenAllowed) })
             if (settings.screenAllowed) add(Entry(tr(
-                "Teach Muse to use this screen",
-                "Apprendre à Muse à utiliser cet écran",
+                "Teach Grok to use this screen",
+                "Apprendre à Grok à utiliser cet écran",
             ), ::teachScreen))
             add(
                 Entry(tr(
@@ -210,8 +208,8 @@ class MaintenanceMenu(
             if (settings.cameraAllowed) {
                 add(
                     Entry(tr(
-                        "Keep sent photos in Muse's files: ${yes(settings.keepPhotos)}",
-                        "Ranger les photos envoyées chez Muse : ${yes(settings.keepPhotos)}",
+                        "Keep sent photos in Grok's files: ${yes(settings.keepPhotos)}",
+                        "Ranger les photos envoyées chez Grok : ${yes(settings.keepPhotos)}",
                     )) {
                         settings.keepPhotos = !settings.keepPhotos
                         rightsMenu()
@@ -275,8 +273,8 @@ class MaintenanceMenu(
             if (settings.screenAllowed) {
                 add(
                     Entry(tr(
-                        "Automatic updates from Muse: ${yes(settings.proactive)}",
-                        "Mises à jour automatiques de Muse : ${yes(settings.proactive)}",
+                        "Automatic updates from Grok: ${yes(settings.proactive)}",
+                        "Mises à jour automatiques de Grok : ${yes(settings.proactive)}",
                     )) {
                         settings.proactive = !settings.proactive
                         screenMenu()
@@ -286,7 +284,7 @@ class MaintenanceMenu(
                     val sent = Proactive.check(activity, now = true)
                     toast(
                         if (sent) tr("Asked. The cards arrive in a few minutes.", "Demandé. Les cartes arrivent dans quelques minutes.")
-                        else tr("Muse is unreachable or already working on it.", "Muse est injoignable ou s'en occupe déjà."),
+                        else tr("Grok is unreachable or already working on it.", "Grok est injoignable ou s'en occupe déjà."),
                     )
                 })
             }
@@ -448,7 +446,7 @@ class MaintenanceMenu(
                 Entry(tr("Screen: $screen", "Écran : $screen")) {
                     change(plan.copy(screen = after(plan.screen, ScreenChoice.entries)))
                 },
-                Entry(tr("Tiles from Muse: ${yes(plan.brief)}", "Tuiles de Muse : ${yes(plan.brief)}")) {
+                Entry(tr("Tiles from Grok: ${yes(plan.brief)}", "Tuiles de Grok : ${yes(plan.brief)}")) {
                     change(plan.copy(brief = !plan.brief))
                 },
                 Entry(tr("Try it now", "Essayer maintenant")) { Routines.run(activity, routine) },
@@ -476,8 +474,8 @@ class MaintenanceMenu(
                     Updater.install(activity, release)
                 } else {
                     toast(tr(
-                        "Allow Portal Muse to install, come back, then ask for the update again.",
-                        "Autorisez Portal Muse à installer, revenez, puis redemandez la mise à jour.",
+                        "Allow Portal Grok to install, come back, then ask for the update again.",
+                        "Autorisez Portal Grok à installer, revenez, puis redemandez la mise à jour.",
                     ))
                 }
             }
@@ -489,8 +487,8 @@ class MaintenanceMenu(
         buildList {
             if (HueCenter.paired(activity)) {
                 add(Entry(tr(
-                    "Muse may switch the lights: ${yes(settings.lightsForMuse)}",
-                    "Muse peut commander les lumières : ${yes(settings.lightsForMuse)}",
+                    "Grok may switch the lights: ${yes(settings.lightsForMuse)}",
+                    "Grok peut commander les lumières : ${yes(settings.lightsForMuse)}",
                 )) {
                     settings.lightsForMuse = !settings.lightsForMuse
                     service(GadgetService.ACTION_PAIRING_CHANGED)
@@ -507,11 +505,11 @@ class MaintenanceMenu(
         tr("Pair the Hue bridge?", "Associer le pont Hue ?"),
         tr(
             "Touch “Pair”, then press the round button on the bridge within 45 seconds.\n\nThe lights can then " +
-                "be driven from this screen, by voice, and by Muse, which sees the names of your rooms. You can " +
-                "refuse Muse in this menu.",
+                "be driven from this screen, by voice, and by Grok, which sees the names of your rooms. You can " +
+                "refuse Grok in this menu.",
             "Touchez « Associer », puis appuyez dans les 45 secondes sur le bouton rond du pont.\n\nLes lumières " +
-                "se commandent alors sur cet écran, à la voix et par Muse, qui voit le nom de vos pièces. Vous " +
-                "pouvez le refuser à Muse dans ce menu.",
+                "se commandent alors sur cet écran, à la voix et par Grok, qui voit le nom de vos pièces. Vous " +
+                "pouvez le refuser à Grok dans ce menu.",
         ),
         tr("Pair", "Associer"),
     ) {
@@ -536,7 +534,7 @@ class MaintenanceMenu(
     }
 
     private fun connectionMenu(): Unit = list(
-        tr("Muse connection", "Connexion à Muse"),
+        tr("Grok connection", "Connexion à Grok"),
         buildList {
             if (PairingStatus.open) {
                 add(Entry(tr(
@@ -546,8 +544,8 @@ class MaintenanceMenu(
             } else {
                 add(Entry(tr("Open Bluetooth pairing", "Ouvrir l'appairage Bluetooth"), ::openPairing))
             }
-            add(Entry(tr("Muse SDK token", "Jeton SDK Muse"), ::editToken))
-            if (secrets.pairing != null) add(Entry(tr("Unpair from Muse", "Dissocier de Muse"), ::unpair))
+            add(Entry(tr("Grok SDK token", "Jeton SDK Grok"), ::editToken))
+            if (secrets.pairing != null) add(Entry(tr("Unpair from Grok", "Dissocier de Grok"), ::unpair))
         },
     )
 
@@ -559,7 +557,7 @@ class MaintenanceMenu(
 
     private fun openPairing() {
         if (secrets.sdkToken == null) {
-            toast(tr("Enter the Muse SDK token first.", "Saisir d'abord le jeton SDK Muse."))
+            toast(tr("Enter the Grok SDK token first.", "Saisir d'abord le jeton SDK Grok."))
             editToken()
         } else if (secrets.pairing != null) {
             confirm(tr("Pair again?", "Réappairer ?"), tr(
@@ -581,10 +579,10 @@ class MaintenanceMenu(
     }
 
     private fun unpair() = confirm(
-        tr("Unpair from Muse?", "Dissocier de Muse ?"),
+        tr("Unpair from Grok?", "Dissocier de Grok ?"),
         tr(
-            "The tokens are erased from the Portal. Also remove the device in the Muse app.",
-            "Les jetons sont effacés du Portal. Retirez aussi l'appareil dans l'app Muse.",
+            "The tokens are erased from the Portal. Also remove the device in the Grok app.",
+            "Les jetons sont effacés du Portal. Retirez aussi l'appareil dans l'app Grok.",
         ),
         tr("Unpair", "Dissocier"),
     ) {
@@ -606,10 +604,10 @@ class MaintenanceMenu(
     }
 
     private fun teachScreen() = confirm(
-        tr("Teach Muse about this screen?", "Apprendre l'écran à Muse ?"),
+        tr("Teach Grok about this screen?", "Apprendre l'écran à Grok ?"),
         tr(
-            "This message goes into your conversation, so that Muse remembers it:\n\n“$TEACH_SCREEN”",
-            "Ce message part dans votre conversation, pour que Muse s'en souvienne :\n\n« $TEACH_SCREEN »",
+            "This message goes into your conversation, so that Grok remembers it:\n\n“$TEACH_SCREEN”",
+            "Ce message part dans votre conversation, pour que Grok s'en souvienne :\n\n« $TEACH_SCREEN »",
         ),
         tr("Send", "Envoyer"),
     ) { tell(TEACH_SCREEN) }
@@ -619,9 +617,9 @@ class MaintenanceMenu(
         settings.screenAllowed = allowed
         service(GadgetService.ACTION_PAIRING_CHANGED)
         onHomeChanged(false)
-        toast(if (allowed) tr("Muse may use the screen.", "Muse peut utiliser l'écran.") else tr(
-            "Muse may no longer use the screen.",
-            "Muse ne peut plus utiliser l'écran.",
+        toast(if (allowed) tr("Grok may use the screen.", "Grok peut utiliser l'écran.") else tr(
+            "Grok may no longer use the screen.",
+            "Grok ne peut plus utiliser l'écran.",
         ))
     }
 
@@ -693,9 +691,9 @@ class MaintenanceMenu(
     private fun enableCamera() = confirm(
         tr("Enable photos?", "Activer les photos ?"),
         tr(
-            "A “Look at this” button appears on the home screen, and Muse will be able to ask for a photo. " +
+            "A “Look at this” button appears on the home screen, and Grok will be able to ask for a photo. " +
                 "Either way, nothing is taken or sent unless you touch “Take the photo” then “Send”.",
-            "Un bouton « Regarde ça » apparaît à l'accueil, et Muse pourra demander une photo. Dans les deux cas, " +
+            "Un bouton « Regarde ça » apparaît à l'accueil, et Grok pourra demander une photo. Dans les deux cas, " +
                 "rien n'est pris ni envoyé sans que vous touchiez « Prendre la photo » puis « Envoyer ».",
         ),
         tr("Enable", "Activer"),
@@ -720,9 +718,9 @@ class MaintenanceMenu(
     private fun enableBluetooth() = confirm(
         tr("Allow Bluetooth?", "Autoriser le Bluetooth ?"),
         tr(
-            "Muse will be able to see the Bluetooth devices around the Portal. To connect to a new one, it " +
+            "Grok will be able to see the Bluetooth devices around the Portal. To connect to a new one, it " +
                 "will ask for your approval on screen. Android requires the “location” permission for scans.",
-            "Muse pourra voir les appareils Bluetooth autour du Portal. Pour se connecter à un nouvel objet, " +
+            "Grok pourra voir les appareils Bluetooth autour du Portal. Pour se connecter à un nouvel objet, " +
                 "il demandera votre accord à l'écran. Android exige l'autorisation « position » pour les recherches.",
         ),
         tr("Allow", "Autoriser"),
@@ -738,9 +736,9 @@ class MaintenanceMenu(
         settings.bluetoothAllowed = allowed
         if (!allowed) BleCentral.closeAll()
         service(GadgetService.ACTION_PAIRING_CHANGED)
-        toast(if (allowed) tr("Muse may use Bluetooth.", "Muse peut utiliser le Bluetooth.") else tr(
-            "Muse may no longer use Bluetooth.",
-            "Muse ne peut plus utiliser le Bluetooth.",
+        toast(if (allowed) tr("Grok may use Bluetooth.", "Grok peut utiliser le Bluetooth.") else tr(
+            "Grok may no longer use Bluetooth.",
+            "Grok ne peut plus utiliser le Bluetooth.",
         ))
     }
 
@@ -758,7 +756,7 @@ class MaintenanceMenu(
 
     private fun chooseSensitivity() {
         val labels = SENSITIVITIES.map { it.first.replaceFirstChar(Char::uppercase) + tr(": ", " : ") + it.second }
-        dialog().setTitle(tr("“Hey Muse” sensitivity", "Sensibilité de « Hey Muse »"))
+        dialog().setTitle(tr("“Hey Grok” sensitivity", "Sensibilité de « Hey Grok »"))
             .setSingleChoiceItems(labels.toTypedArray(), settings.wakeSensitivity) { shown, which ->
                 settings.wakeSensitivity = which
                 shown.dismiss()
@@ -776,13 +774,13 @@ class MaintenanceMenu(
     private fun chooseWake() = list(
         tr("Wake words", "Mot de réveil"),
         listOf(
-            Entry(tr("“Hey Muse” (English)", "« Hey Muse » (anglais)")) { useWake(null) },
+            Entry(tr("“Hey Grok” (English)", "« Hey Grok » (anglais)")) { useWake(null) },
             Entry(tr("A phrase of your choice…", "Une phrase de votre choix…"), ::editWakePhrase),
         ),
     )
 
     private fun editWakePhrase() {
-        val name = settings.museName?.lowercase() ?: "muse"
+        val name = settings.museName?.lowercase() ?: "grok"
         val builder = dialog()
         // The dialog's own context: dark text on its white background.
         val input = EditText(builder.context).apply {
@@ -835,10 +833,10 @@ class MaintenanceMenu(
         tr("Enable “${settings.wakeName}”?", "Activer « ${settings.wakeName} » ?"),
         tr(
             "While this screen is shown, the microphone listens for the words on the Portal, without " +
-                "sending anything. When it hears them, a call opens and sound goes to Muse. It closes after 20 " +
+                "sending anything. When it hears them, a call opens and sound goes to Grok. It closes after 20 " +
                 "s without a request. It can get it wrong, up to about ten times a day.",
             "Tant que cet écran est affiché, le micro écoute le mot sur le Portal, sans rien envoyer. " +
-                "Quand il l'entend, un appel s'ouvre et le son part vers Muse. Il se ferme après 20 s sans demande. " +
+                "Quand il l'entend, un appel s'ouvre et le son part vers Grok. Il se ferme après 20 s sans demande. " +
                 "Il peut se tromper, jusqu'à une dizaine de fois par jour.",
         ),
         tr("Enable", "Activer"),
@@ -882,7 +880,7 @@ class MaintenanceMenu(
         }
         val current = secrets.sdkToken
         builder
-            .setTitle(tr("Muse SDK token", "Jeton SDK Muse"))
+            .setTitle(tr("Grok SDK token", "Jeton SDK Grok"))
             .setMessage(tr(
                 "gadgets.muse.ai > Settings > SDK tokens.\nCurrent token: ${SdkToken.fingerprint(current)}.",
                 "gadgets.muse.ai > Settings > SDK tokens.\nJeton actuel : ${SdkToken.fingerprint(current)}.",
@@ -957,31 +955,18 @@ class MaintenanceMenu(
                 "Version: $version (build ${Updater.installedBuild(activity)})",
                 "Version : $version (numéro ${Updater.installedBuild(activity)})",
             ),
+            tr("Grok Gadgets link: ${GrokStatus.text}", "Lien Grok Gadgets : ${GrokStatus.text}"),
             tr(
-                "Bluetooth pairing name: ${settings.identity().bleName}",
-                "Nom Bluetooth d'appairage : ${settings.identity().bleName}",
-            ),
-            tr("Paired with Muse: $pairing", "Appairé à Muse : $pairing"),
-            tr("Muse session: ${MuseStatus.text}", "Session Muse : ${MuseStatus.text}"),
-            tr(
-                "Screen for Muse: ${if (settings.screenAllowed) "allowed" else "not allowed"}",
-                "Écran pour Muse : ${if (settings.screenAllowed) "autorisé" else "interdit"}",
+                "Screen for Grok: ${if (settings.screenAllowed) "allowed" else "not allowed"}",
+                "Écran pour Grok : ${if (settings.screenAllowed) "autorisé" else "interdit"}",
             ),
             tr(
                 "Photos: ${if (settings.cameraAllowed) "enabled" else "disabled"}",
                 "Photos : ${if (settings.cameraAllowed) "activées" else "désactivées"}",
             ),
             tr(
-                "Bluetooth for Muse: ${if (settings.bluetoothAllowed) "allowed" else "not allowed"}",
-                "Bluetooth pour Muse : ${if (settings.bluetoothAllowed) "autorisé" else "interdit"}",
-            ),
-            tr(
-                "${settings.wakeName}: ${if (settings.wakeWord) "on" else "off"}",
-                "${settings.wakeName} : ${if (settings.wakeWord) "activé" else "désactivé"}",
-            ),
-            tr(
-                "SDK token: ${SdkToken.fingerprint(secrets.sdkToken)}",
-                "Jeton SDK : ${SdkToken.fingerprint(secrets.sdkToken)}",
+                "Bluetooth for Grok: ${if (settings.bluetoothAllowed) "allowed" else "not allowed"}",
+                "Bluetooth pour Grok : ${if (settings.bluetoothAllowed) "autorisé" else "interdit"}",
             ),
             tr(
                 "Screen at startup: ${if (SystemSettings.canDrawOverlays(activity)) "allowed" else "not allowed"}",
@@ -995,8 +980,8 @@ class MaintenanceMenu(
             tr("Address: ${settings.dashboardUrl}", "Adresse : ${settings.dashboardUrl}"),
         )
         fun text(server: String) = (lines + tr(
-            "Muse server: $server",
-            "Serveur Muse : $server",
+            "Grok server: $server",
+            "Serveur Grok : $server",
         )).joinToString("\n")
         val shown = dialog().setTitle(tr(
             "Information",

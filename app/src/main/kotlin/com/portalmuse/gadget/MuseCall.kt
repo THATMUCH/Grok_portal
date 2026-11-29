@@ -36,7 +36,7 @@ private const val IDLE_HANG_UP_MS = 30_000L
 class MuseCall(
     private val context: Context,
     /**
-     * Call opened by "Hey Muse": its microphone, capturing since the wake word. The call closes it, and ends if
+     * Call opened by "Hey Grok": its microphone, capturing since the wake word. The call closes it, and ends if
      * no request arrives.
      */
     private val wakeMic: WakeMic?,
@@ -119,7 +119,7 @@ class MuseCall(
         val executor = Executors.newSingleThreadExecutor()
         val session = LinkSession(
             socket,
-            DeviceDescription(pairing.nodeId, "Portal Muse", "voice", "portalmuse-portal-10", "Portal 10 inch (DIY client)"),
+            DeviceDescription(pairing.nodeId, "Portal Grok", "voice", "portalmuse-portal-10", "Portal 10 inch (DIY client)"),
             DeviceCommands({ JSONObject() }, "voice"), executor,
             onRegistered = { ready.countDown() }, log = log, registerDevice = false,
         )

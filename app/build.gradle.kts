@@ -16,20 +16,12 @@ android {
         versionCode = 34
         versionName = "1.0.0"
         // Where the app looks for its updates. A fork builds with -PupdateRepository=owner/name.
-        val updates = providers.gradleProperty("updateRepository").getOrElse("ThatMuch/Muse_portal")
+        val updates = providers.gradleProperty("updateRepository").getOrElse("THATMUCH/Grok_portal")
         require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(updates)) { "updateRepository: owner/name" }
         buildConfigField("String", "UPDATE_REPOSITORY", "\"$updates\"")
 
         ndk {
             abiFilters += "arm64-v8a"
-        }
-    }
-
-    // The "Hey Muse" detector; run tools/prepare-wakeword.sh first.
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
         }
     }
 

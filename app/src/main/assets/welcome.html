@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; media-src data:; connect-src https://api.open-meteo.com https://geocoding-api.open-meteo.com">
-<title>Portal Muse</title>
+<title>Portal Grok</title>
 <style>
   /* The theme the owner chose; the background stays black, like the character's. */
   :root { --surface: #1c1c1e; --accent: #3b82f6; --clock: #fff; --muted: #8e8e93; --scale: 1; }
@@ -163,7 +163,7 @@
       <video id="avatar" hidden muted loop autoplay playsinline disableremoteplayback></video>
       <div id="sky"></div>
       <div id="greeting"></div>
-      <div id="listening" hidden data-fr="Dites « Hey Muse »">Say “Hey Muse”</div>
+      <div id="listening" hidden></div>
     </div>
   </section>
   <section id="days"></section>
@@ -564,8 +564,11 @@ window.setShortcuts = (labels) => {
   }));
   bar.hidden = labels.length === 0;
 };
+// Portal Grok: without an avatar of its own, a neutral placeholder.
+const GROK_AVATAR = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'><defs><radialGradient id='g' cx='50%25' cy='40%25' r='60%25'><stop offset='0' stop-color='%23303a4a'/><stop offset='1' stop-color='%23090b10'/></radialGradient></defs><rect width='200' height='200' fill='url(%23g)'/><circle cx='100' cy='100' r='58' fill='none' stroke='%23e8ecf2' stroke-width='6'/><path d='M74 132 L126 68' stroke='%23e8ecf2' stroke-width='8' stroke-linecap='round'/></svg>";
 window.setAvatar = (image, video) => {
   const node = byId("avatar");
+  if (!image && !video) image = GROK_AVATAR;
   node.poster = image || "";
   if (video) node.src = video;
   else node.removeAttribute("src");

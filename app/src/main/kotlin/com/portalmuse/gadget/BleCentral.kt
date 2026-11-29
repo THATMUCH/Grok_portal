@@ -133,7 +133,7 @@ object BleCentral {
             adapter == null || !adapter.isEnabled -> "Bluetooth is off on the device"
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED ->
                 "the owner has not granted the location permission that Android requires for Bluetooth scans"
-            ScreenBridge.presenter == null -> "the Portal Muse screen is not in front"
+            ScreenBridge.presenter == null -> "the Portal Grok screen is not in front"
             else -> null
         }
 
