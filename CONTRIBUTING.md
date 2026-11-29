@@ -1,7 +1,8 @@
 # Contributing
 
 Contributions are welcome: bug reports, fixes, translations, features and test reports from other
-Portal models.
+Portal models. A vulnerability is not a public issue: report it as described in
+[SECURITY.md](SECURITY.md).
 
 ## Getting started
 
