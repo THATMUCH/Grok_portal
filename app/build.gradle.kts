@@ -60,5 +60,5 @@ dependencies {
     implementation(project(":core"))
     // The wake phrase of one's own: offline speech recognition (Apache 2.0) and the library it calls through.
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
 }
