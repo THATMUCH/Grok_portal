@@ -8,7 +8,7 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "com.portalmuse.gadget"
+        applicationId = "com.grokportal.gadget"
         minSdk = 29
         // Meta's "portal" skill recommends 29, the version of the Portal 10".
         targetSdk = 29

@@ -40,6 +40,7 @@ class GadgetService : Service() {
     private var pairing = false
 
     private lateinit var muse: MuseLink
+    private lateinit var grok: GrokBridge
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -59,6 +60,8 @@ class GadgetService : Service() {
             },
         )
         muse.start()
+        grok = GrokBridge(this)
+        grok.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -75,6 +78,7 @@ class GadgetService : Service() {
 
     override fun onDestroy() {
         muse.stop()
+        grok.stop()
         release()
         super.onDestroy()
     }

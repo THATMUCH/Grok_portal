@@ -30,7 +30,7 @@
         android:name=".PortalApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Portal Muse"
+        android:label="Portal Grok"
         android:theme="@style/Kiosk"
         android:usesCleartextTraffic="true">
 
@@ -48,7 +48,7 @@
             android:name=".Launcher"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="Portal Muse"
+            android:label="Portal Grok"
             android:targetActivity=".KioskActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

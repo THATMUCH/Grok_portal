@@ -37,6 +37,13 @@ class SecretStore(context: Context) {
             if (value == null) delete("hue_bridge") else write("hue_bridge", value)
         }
 
+    /** The Grok Gadgets gateway link: host, port, device_id, token, optional ca_pem (JSON). */
+    var grokConfig: String?
+        get() = read("grok_config")
+        set(value) {
+            if (value == null) delete("grok_config") else write("grok_config", value)
+        }
+
     val pairing: PairingRecord?
         get() = read("pairing")?.let(PairingRecord::fromJson)
 
