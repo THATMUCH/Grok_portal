@@ -22,8 +22,9 @@ SDK's Python code with the scripts in core/src/test/tools.
 Some icons in app/src/main/res/drawable use paths from Google's Material Icons
 (Apache License 2.0).
 
-Downloaded by tools/prepare-wakeword.sh and not included: ExecuTorch (BSD 3-Clause),
-esp-nn (Apache 2.0), esp-micro-speech-features (Apache 2.0).
+ExecuTorch (BSD 3-Clause), esp-nn (Apache 2.0) and esp-micro-speech-features (Apache 2.0) were downloaded
+by tools/prepare-wakeword.sh for the native detector and were not included in the tree. That script was
+removed with app/src/main/cpp; those components are not fetched.
 
 Libraries fetched by the build: Vosk (https://github.com/alphacep/vosk-api, Apache License 2.0) and JNA
 (https://github.com/java-native-access/jna, Apache License 2.0 or LGPL 2.1). The speech model downloaded by

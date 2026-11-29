@@ -15,12 +15,9 @@ third_party/
 # Portal Grok: never commit gateway secrets
 gateway-config/
 e2e-config/
-*.token
 grok.json
 *.pem
 *.key
-*.keystore
-*.jks
 *.jsonl
 e2e-*.log
 __pycache__/
