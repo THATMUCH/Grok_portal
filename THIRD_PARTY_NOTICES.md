@@ -4,9 +4,8 @@ The published app contains the following work of others, besides what [NOTICE](N
 
 | Component | Licence |
 |---|---|
-| [muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk), including the "Hey Muse" detector and model | Apache 2.0, Copyright (c) Meta Platforms, Inc. and affiliates |
-| [ExecuTorch](https://github.com/pytorch/executorch) | BSD 3-Clause; text in `licenses.zip` of each release |
-| [ESP-NN](https://github.com/espressif/esp-nn), [esp-micro-speech-features](https://github.com/esphome/esp-micro-speech-features) | Apache 2.0; texts in `licenses.zip` |
+| [muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk) (Kotlin port inherited from Muse_portal; the "Hey Muse" detector was removed) | Apache 2.0, Copyright (c) Meta Platforms, Inc. and affiliates |
+| [Grok Gadgets protocol 0.1.0](https://github.com/adidshaft/grok-gadgets-gateway) (implemented, no code copied) | Apache 2.0 |
 | [Vosk](https://github.com/alphacep/vosk-api) with [Kaldi](https://github.com/kaldi-asr/kaldi) and [OpenFst](https://www.openfst.org/) | Apache 2.0 |
 | [Vosk French model](https://alphacephei.com/vosk/models) `vosk-model-small-fr-0.22` | Apache 2.0 |
 | [Java Native Access](https://github.com/java-native-access/jna) | Apache 2.0 or LGPL 2.1, used here under Apache 2.0 |

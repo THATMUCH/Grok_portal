@@ -9,6 +9,19 @@ lumières Philips Hue).
 > Basé sur [THATMUCH/Muse_portal](https://github.com/THATMUCH/Muse_portal) (Apache 2.0) : voir
 > [Origine et licence](#origine-et-licence).
 
+<p align="center"><img src="docs/screenshots/grok/home-avatar.png" alt="Accueil du Portal Mini avec l'avatar Grok" width="640"></p>
+
+## L'avatar
+
+Un dessin original (disque sombre, visière, deux yeux), pas le logo de xAI ou de Grok. Au repos l'anneau
+respire et les yeux clignent ; pendant quelques secondes après chaque commande de Grok, l'anneau s'illumine
+et des barres s'animent ; il est grisé quand la passerelle est injoignable. Sources : `docs/avatar/`
+(`avatar.svg`, `icon.svg`), intégré en SVG dans `app/src/main/assets/welcome.html`.
+
+| Au repos | Actif |
+|---|---|
+| <img src="docs/avatar/idle.png" width="200"> | <img src="docs/avatar/active.png" width="200"> |
+
 ## Comment ça marche
 
 ```
@@ -28,7 +41,7 @@ Portal ──USB (adb reverse tcp:8765)──▶ 127.0.0.1:8765 ───┘   (
 
 ## Construire et installer
 
-Prérequis : Android Studio (JDK fourni), SDK Android 35, un Portal avec ADB.
+Prérequis : Android Studio (JDK fourni), SDK Android 35 (plus besoin du NDK ni de CMake), un Portal avec ADB.
 
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -71,7 +84,7 @@ puis dans Grok Bot un serveur MCP **Remote HTTPS** `https://<nom-du-tunnel>/mcp`
 ## Origine et licence
 
 Ce dépôt est dérivé de [THATMUCH/Muse_portal](https://github.com/THATMUCH/Muse_portal) (Apache License 2.0),
-dont il garde l'historique. Fichiers modifiés depuis Muse_portal : voir `git log` à partir du commit
+dont il garde l'historique. L'ancien README et ses captures sont archivés dans `docs/muse_portal/`. Fichiers modifiés depuis Muse_portal : voir `git log` à partir du commit
 « Grok Gadgets protocol 0.1.0 client and bridge ». Licence : Apache 2.0, voir [LICENSE](LICENSE) et
 [NOTICE](NOTICE). Grok Gadgets (https://github.com/adidshaft/grok-gadgets) est un projet indépendant sous
 Apache 2.0 ; seul son protocole public est implémenté ici.

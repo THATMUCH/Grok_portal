@@ -6,4 +6,4 @@ labels: enhancement
 
 **What would you like to do with your Portal?**
 
-**How could it work?** (screens, commands for the Muse, what stays off by default)
+**How could it work?** (screens, capabilities for Grok, what stays off by default)

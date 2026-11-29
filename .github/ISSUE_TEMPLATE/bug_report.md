@@ -10,5 +10,5 @@ labels: bug
 
 **Device** (Portal model, Android version) and **app version** (menu > Informations)
 
-**Logs** (`adb logcat -s PortalMuse PortalMuseBle`). Check that they contain nothing personal before
+**Logs** (`adb logcat -s GrokPortal PortalMuse`). Check that they contain nothing personal before
 pasting them. Never paste a token.

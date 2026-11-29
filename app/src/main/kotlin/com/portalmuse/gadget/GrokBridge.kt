@@ -78,6 +78,7 @@ class GrokBridge(private val context: Context) {
             schemas = schemas,
             connect = { SocketGrokLink.open(host, port, tls) },
             run = { name, args ->
+                GrokStatus.active()
                 if (name == "display.ask") {
                     // The gateway waits 10 s for an ack; the answer comes later as an ask.answer event.
                     thread(name = "grok-ask") {
@@ -93,6 +94,7 @@ class GrokBridge(private val context: Context) {
             baseState = { JSONObject().put("screen_available", screen.isAvailable()).put("app", "grok-portal") },
             onState = { state, detail ->
                 GrokStatus.text = state.name + (detail?.let { ": $it" } ?: "")
+                GrokStatus.changed(state == GrokState.Online)
                 Log.i(TAG, "grok ${GrokStatus.text}")
             },
             log = { Log.i(TAG, it) },
@@ -148,4 +150,15 @@ class GrokBridge(private val context: Context) {
 /** The Grok link state, for logs and the maintenance screen. */
 object GrokStatus {
     @Volatile var text: String = "not configured"
+    @Volatile var online: Boolean = false
+
+    /** The home page: (online, active) where active means Grok just ran a command. */
+    @Volatile var listener: ((Boolean, Boolean) -> Unit)? = null
+
+    fun changed(online: Boolean) {
+        this.online = online
+        listener?.invoke(online, false)
+    }
+
+    fun active() = listener?.invoke(online, true)
 }

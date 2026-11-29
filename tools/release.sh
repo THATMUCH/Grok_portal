@@ -31,40 +31,29 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 git archive HEAD | tar -x -C "$work"
-# The archives already downloaded are reused; the scripts verify their checksums.
-for part in wakeword vosk; do
-  if [[ -d third_party/$part/archives ]]; then
-    mkdir -p "$work/third_party/$part"
-    cp -R "third_party/$part/archives" "$work/third_party/$part/"
-  fi
-done
 if [[ -f local.properties ]]; then cp local.properties "$work/"; fi
 (
   cd "$work"
-  ./tools/prepare-wakeword.sh
-  ./tools/prepare-wake-phrase.sh
   ./gradlew --console=plain -q -PupdateRepository="$repo" :core:test :app:assembleRelease
 )
 
 out="$ROOT/build/release"
 rm -rf -- "$out"
 mkdir -p "$out"
-cp "$work/app/build/outputs/apk/release/app-release.apk" "$out/portal-muse.apk"
+cp "$work/app/build/outputs/apk/release/app-release.apk" "$out/portal-grok.apk"
 (
   cd "$work"
-  zip -qr "$out/licenses.zip" LICENSE NOTICE THIRD_PARTY_NOTICES.md \
-    app/src/main/cpp/muse_wakeword/models/ATTRIBUTION.md \
-    third_party/wakeword/*/LICENSE third_party/wakeword/executorch/THIRD_PARTY_LICENSES
+  zip -qr "$out/licenses.zip" LICENSE NOTICE THIRD_PARTY_NOTICES.md
 )
 
 commit=$(git rev-parse --short HEAD)
 echo
 echo "Release  $tag of $repo, from commit $commit"
-echo "File     $out/portal-muse.apk ($(wc -c <"$out/portal-muse.apk" | tr -d ' ') bytes)"
-echo "SHA-256  $(shasum -a 256 "$out/portal-muse.apk" | awk '{print $1}')"
+echo "File     $out/portal-grok.apk ($(wc -c <"$out/portal-grok.apk" | tr -d ' ') bytes)"
+echo "SHA-256  $(shasum -a 256 "$out/portal-grok.apk" | awk '{print $1}')"
 [[ $# -eq 0 ]] || exit 0
 read -r -p "Publish it for everyone? Type yes: " answer
 [[ $answer == yes ]] || fail "Nothing published."
-gh release create "$tag" "$out/portal-muse.apk" "$out/licenses.zip" -R "$repo" \
+gh release create "$tag" "$out/portal-grok.apk" "$out/licenses.zip" -R "$repo" \
   --target "$(git rev-parse HEAD)" --title "Build $build" --latest \
-  --notes "Unofficial build of commit $commit. Not made or endorsed by Meta. It needs your own Muse account and SDK token, and updates only an install signed with the same key. Licences: licenses.zip."
+  --notes "Unofficial build of commit $commit. Not made or endorsed by Meta, SpaceXSI or the Grok Gadgets project. It needs your own Grok Gadgets gateway, and updates only an install signed with the same key. Licences: licenses.zip."

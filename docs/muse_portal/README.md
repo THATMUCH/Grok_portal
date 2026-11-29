@@ -1,3 +1,5 @@
+> Archive : le README d'origine de Muse_portal, base de Portal Grok. Il décrit l'appli Muse, pas Portal Grok.
+
 # Portal Muse
 
 Turn a **Meta Portal 10"** into a [Muse](https://gadgets.muse.ai) gadget and a quiet home screen:
@@ -18,27 +20,27 @@ messages the app sends to your Muse. More languages are a
 Taken on a Portal 10" (1280 × 800) with demonstration data. The little robot is a placeholder drawn for these
 pictures: on your device you see your own Muse. The interface is in French on a French device.
 
-![Home screen: clock, weather effects, light buttons, counted days and the call button](docs/screenshots/home.png)
+![Home screen: clock, weather effects, light buttons, counted days and the call button](screenshots/home.png)
 
 | In a call, with tiles | In a call |
 |---|---|
-| ![A video call with weather tiles and the words written on screen](docs/screenshots/call-tiles.png) | ![A video call with captions](docs/screenshots/call.png) |
+| ![A video call with weather tiles and the words written on screen](screenshots/call-tiles.png) | ![A video call with captions](screenshots/call.png) |
 
 | Tiles of many kinds | A schedule as a list |
 |---|---|
-| ![Tiles with colours, a curve and a progress bar](docs/screenshots/tiles.png) | ![A day's appointments as a list](docs/screenshots/agenda.png) |
+| ![Tiles with colours, a curve and a progress bar](screenshots/tiles.png) | ![A day's appointments as a list](screenshots/agenda.png) |
 
 | Recipe, step by step | Philips Hue lights |
 |---|---|
-| ![A recipe with ingredients, the current step and a timer button](docs/screenshots/recipe.png) | ![Rooms with mood, brightness and on or off buttons](docs/screenshots/lights.png) |
+| ![A recipe with ingredients, the current step and a timer button](screenshots/recipe.png) | ![Rooms with mood, brightness and on or off buttons](screenshots/lights.png) |
 
 | Cards from your Muse | Another theme |
 |---|---|
-| ![Cards for an appointment, a parcel and a shopping list](docs/screenshots/cards.png) | ![The home screen in midnight blue](docs/screenshots/theme.png) |
+| ![Cards for an appointment, a parcel and a shopping list](screenshots/cards.png) | ![The home screen in midnight blue](screenshots/theme.png) |
 
 | More | Held upright |
 |---|---|
-| ![Menu with feed, messages, photo, radio, lights, routines, recipe and apps](docs/screenshots/more.png) | <img src="docs/screenshots/portrait.png" alt="The home screen in portrait" width="260"> |
+| ![Menu with feed, messages, photo, radio, lights, routines, recipe and apps](screenshots/more.png) | <img src="screenshots/portrait.png" alt="The home screen in portrait" width="260"> |
 
 ## What it does
 

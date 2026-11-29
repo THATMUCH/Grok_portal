@@ -1,131 +1,68 @@
 # Instructions for coding agents
 
-This file is for coding agents and for people changing the code.
-Human contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
-Security reports go to [SECURITY.md](SECURITY.md).
+This file is for coding agents and for people changing the code of **Portal Grok**.
+Human contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go to
+[SECURITY.md](SECURITY.md). Portal Grok is derived from
+[THATMUCH/Muse_portal](https://github.com/THATMUCH/Muse_portal) (Apache 2.0); keep that credit and the licence.
 
 Write issues, pull requests, commit messages and new comments in English.
-User-facing strings in the app stay bilingual, as `tr("English", "French")`
-(see CONTRIBUTING.md).
+User-facing strings in the app stay bilingual, as `tr("English", "French")`.
 
 ## Setup
 
-From the README, a build needs:
-
-- JDK 17 or later. On macOS the README uses Android Studio's JDK:
+- JDK 17 or later. On macOS use Android Studio's JDK:
 
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ```
 
-- Android SDK 35.
-- NDK 28.2.13676358 (`ndkVersion` in `app/build.gradle.kts`).
-- CMake 3.22.1 (`externalNativeBuild.cmake.version` in `app/build.gradle.kts`).
-
-Download and verify the wake word dependencies once:
-
-```bash
-./tools/prepare-wakeword.sh
-```
-
-`core/` is JDK 17 (`core/build.gradle.kts`). Continuous integration uses Temurin 17.
+- Android SDK 35. No NDK or CMake is needed any more: the native "Hey Muse" detector was removed.
+- **Never build with `XDG_CONFIG_HOME` set.** The Android Gradle plugin then creates another debug key
+  under it, and `adb install -r` refuses the update (signatures do not match).
 
 ## Build and test
 
-`core/` runs on the JVM without a device. CONTRIBUTING.md:
-
 ```bash
-./gradlew :core:test
-```
-
-Check the Android app before opening a pull request. CONTRIBUTING.md:
-
-```bash
+./gradlew :core:test                      # JVM tests, no device
 ./gradlew :app:assembleDebug :app:lintDebug
-```
-
-The README builds the release APK, signed with the local Android debug key and not
-debuggable:
-
-```bash
-./gradlew :core:test :app:assembleRelease
+./gradlew :core:test :app:assembleRelease # the APK installed with adb install -r
 ```
 
 ## Repository layout
 
-From the README:
+- `core/` — pure Kotlin, tested on the JVM. `GrokGadget.kt` is the Grok Gadgets protocol 0.1.0 client
+  (hello, long-poll, ack with state, events, reconnection), tested by `GrokGadgetTest`. The device
+  commands (`Display.kt`, `Tiles.kt`, `Home.kt`, …) are shared with the bridge. The Muse session code
+  (pairing, Noise, calls) is still here but is not started by the app.
+- `app/` — Android: kiosk activity, screens, services. `GrokBridge.kt` offers up to 16 capabilities to the
+  gateway; `GadgetService` starts it. The home page is `app/src/main/assets/welcome.html`, with the Grok
+  avatar (`#grok`, inline SVG; source in `docs/avatar/`).
+- `tools/grok/` — a Python simulated Portal and an end-to-end test against a local gateway.
+- `tools/release.sh` — publishes a GitHub release (untested since the fork).
 
-- `core/` — pure Kotlin, tested on the JVM: BLE framing, pairing v5, Noise XX, the
-  Muse session, chat, voice calls, video calls (SRTP, RTP, STUN, H.264) and device
-  commands.
-- `app/` — Android: kiosk activity, screens, microphone, camera, Bluetooth and
-  services. `app/src/main/cpp` holds the SDK's "Hey Muse" detector.
-- `tools/` — dependency download and token entry (`prepare-wakeword.sh`,
-  `prepare-wake-phrase.sh`, `enter-token.sh`, `release.sh`).
+## Protocol limits (Grok Gadgets 0.1.0)
 
-`settings.gradle.kts` includes only `:core` and `:app`.
+At most 16 capabilities, a hello under 16 KiB, gateway replies under 2048 bytes, an ack within 10 s of
+delivery. An ack carries no payload: results go into the state as `last_result`. `display.ask` acks at once
+and sends the answer later as an `ask.answer` event.
 
 ## Continuous integration
 
-`.github/workflows/tests.yml` (workflow name `tests`) runs on a push to `main` and on
-every pull request. The job `core` uses `ubuntu-latest`, Temurin 17 and Gradle, with
-`contents: read`, and runs:
-
-```bash
-./gradlew --console=plain :core:test
-```
-
-That workflow does not assemble or lint the Android app. Those two commands stay the
-local checks in CONTRIBUTING.md. A pull request needs the CI check green.
+`.github/workflows/tests.yml` runs `./gradlew --console=plain :core:test` on a push to `main` and on pull
+requests. CodeQL (`codeql.yml`) is manual only (`workflow_dispatch`): code scanning needs GitHub Advanced
+Security on a private repository. Dependabot opens weekly update pull requests.
 
 ## Ground rules
 
-Repeated from CONTRIBUTING.md. A change that breaks one of them will not be merged.
-
-- **No secrets** in code, tests, fixtures or logs. No tokens, keys or passwords.
-- **Only the hosts the Muse app sends** are used to reach Muse. Nothing configurable
-  in production.
-- **No shell or file access** for the Muse. Anything that sends a picture or controls
-  a device needs an explicit choice on the screen, and is off by default.
-- **Logs carry no content**: no message text, transcript, caption or address of a
-  person.
-- **Leave the Portal alone**: no system app removed or disabled, no bootloader unlock.
-- New behaviour in `core/` comes with tests. Protocol code is checked against the
-  SDK's vectors.
-
-The README states the same device limit: the app never unlocks the bootloader and
-never removes or disables a system app.
+- **No secrets** in code, tests, fixtures, logs or screenshots: no gateway token, `grok.json`,
+  `gateway-config/`, CA key, OAuth state or keystore. `.gitignore` covers them; check with `git grep` anyway.
+- **The device port 8765 is never tunnelled**; only the gateway's MCP endpoint (127.0.0.1:8766) may be.
+- **Logs carry no content**: no message text, token or address of a person.
+- **Leave the Portal alone**: no system app removed or disabled, no bootloader unlock, no factory reset.
+- New behaviour in `core/` comes with tests.
 
 ## Licences
 
-The project is [Apache License 2.0](LICENSE). CONTRIBUTING.md says contributions are
-released under that licence.
-
-Any third-party code or asset added must be compatible with Apache-2.0. Credit it in
-[NOTICE](NOTICE) or [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and check its
-licence before use.
-
-## Workflow
-
-One issue, one branch, one pull request.
-
-In the pull request body, put the closing keyword alone on its own line:
-
-```
-Closes #N
-```
-
-Replace `N` with the issue number. That line has no other text.
-
-Keep the pull request to one topic. CONTRIBUTING.md asks for an issue first when the
-change is large. Say what you tried on a real device, and what you could not try.
-The pull request template asks for `:core:test`, `:app:assembleDebug :app:lintDebug`,
-and that device note.
-
-## Never
-
-- Do not commit secrets or keystores. `.gitignore` ignores `*.keystore`, `*.jks`,
-  `.env` and `*.token`. The signing key is `~/.android/debug.keystore`. The README
-  says to back it up and never publish it.
-- Do not change signing configuration unless an issue explicitly asks for it (see #8).
-- Do not disable or remove a system app, and do not unlock the bootloader.
+Apache License 2.0 ([LICENSE](LICENSE)). Credit any third-party code or asset in [NOTICE](NOTICE) or
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Grok avatar and icon are original drawings of this
+project; do not replace them with the xAI or Grok logos.

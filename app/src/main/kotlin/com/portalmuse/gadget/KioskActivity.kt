@@ -245,6 +245,7 @@ class KioskActivity : Activity(), ScreenPresenter {
         RadioCenter.onChange = ::showChipsOnHome
         AvatarStore.observe(avatarChanged)
         showAvatarOnHome()
+        GrokStatus.listener = { online, active -> runOnUiThread { showGrokOnHome(online, active) } }
         PairingStatus.observe {
             conversation.refresh()
             showShortcutsOnHome()
@@ -257,6 +258,7 @@ class KioskActivity : Activity(), ScreenPresenter {
     override fun onStop() {
         PairingStatus.observe(null)
         AvatarStore.remove(avatarChanged)
+        GrokStatus.listener = null
         // No listening once the kiosk is off screen: the call is hung up.
         TimerCenter.onChange = null
         AlarmCenter.onChange = null
@@ -755,8 +757,16 @@ class KioskActivity : Activity(), ScreenPresenter {
      * Slips the avatar into the built-in home page, and nowhere else: a remote dashboard never receives it. The
      * page cannot read the app's files.
      */
+    /** The Grok avatar of the home page: dimmed while offline, animated for a few seconds after a command. */
+    private fun showGrokOnHome(online: Boolean, active: Boolean) {
+        if (!::web.isInitialized || web.url != Settings.WELCOME_URL) return
+        web.evaluateJavascript("window.setGrokOnline && window.setGrokOnline($online)", null)
+        if (active) web.evaluateJavascript("window.setGrokActive && window.setGrokActive(6000)", null)
+    }
+
     private fun showAvatarOnHome() {
         if (web.url != Settings.WELCOME_URL) return
+        web.post { showGrokOnHome(GrokStatus.online, false) }
         thread(name = "avatar-home") {
             val files = AvatarStore.current(this)
             val image = files?.image?.let { dataUrl(it, "image/webp") }
